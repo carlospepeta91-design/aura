@@ -461,6 +461,29 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
       }
     }
 
+    /**
+     * Aplica qualidade nos orbitals SEM destruir/recriar Graphics.
+     * Usado quando só `effective` muda (DPI/blur/orbitals on/off).
+     * Se `enableOrbitals` ficou diferente entre estados:
+     *  - habilitando: precisa rebuild (Graphics não existem).
+     *  - desabilitando: apenas oculta o container (zero alocação).
+     */
+    function applyQualityToOrbitals() {
+      const caps = getCaps();
+      if (!caps.enableOrbitals) {
+        orbitContainer.visible = false;
+        if (frenzyRing) frenzyRing.visible = false;
+        return;
+      }
+      // Re-habilitando.
+      orbitContainer.visible = true;
+      if (frenzyRing) frenzyRing.visible = true;
+      // Se o número de Graphics já está correto, nada a fazer.
+      const expectedCount = AURA_VISUALS[propsRef.current.currentFormId].orbitalRings;
+      if (orbits.length === expectedCount) return;
+      rebuildOrbitals();
+    }
+
     function paintCore() {
       const cfg = AURA_VISUALS[propsRef.current.currentFormId];
       bgGlow.clear();
@@ -633,7 +656,8 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
           lastEffective = effective;
           applyResolution();
           applyBlurFilters();
-          rebuildOrbitals();
+          // Não destrói orbitals — só oculta/reusa.
+          applyQualityToOrbitals();
         }
 
         // ---- Form change ----

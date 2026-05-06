@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
 import { getComboTier, COMBO_TIER_LABEL } from '@/lib/gameMath';
@@ -131,59 +130,48 @@ export default function AuraCharacter() {
         />
       )}
 
-      {/* Combo badge */}
-      <AnimatePresence>
-        {combo > 1 && (
-          <motion.div
-            key={`combo-${tier}`}
-            initial={{ scale: 0.5, opacity: 0, y: 10 }}
-            animate={{ scale: 1, opacity: 1, y: -8 }}
-            exit={{ opacity: 0, y: -24 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-            className="absolute -top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1"
+      {/* Combo badge — CSS keyframe spring-like (sem framer). */}
+      {combo > 1 && (
+        <div
+          key={`combo-${tier}`}
+          className="aura-combo-enter absolute -top-6 left-1/2 z-20 pointer-events-none flex flex-col items-center gap-1"
+        >
+          <div
+            className="px-3 py-1 rounded-full bg-black/75 border backdrop-blur-sm flex items-center gap-2"
+            style={{
+              borderColor: tier >= 3 ? '#fb7185' : tier >= 1 ? '#fbbf24' : 'rgba(251,191,36,0.4)',
+              boxShadow: `0 0 ${12 + tier * 6}px ${form.auraGlow}aa`,
+            }}
           >
-            <div
-              className="px-3 py-1 rounded-full bg-black/75 border backdrop-blur-sm flex items-center gap-2"
+            <span
+              key={combo}
+              className="aura-combo-pop font-extrabold tabular-nums"
               style={{
-                borderColor: tier >= 3 ? '#fb7185' : tier >= 1 ? '#fbbf24' : 'rgba(251,191,36,0.4)',
-                boxShadow: `0 0 ${12 + tier * 6}px ${form.auraGlow}aa`,
+                color: tier >= 3 ? '#fda4af' : '#fde047',
+                fontSize: `${1.1 + tier * 0.15}rem`,
+                textShadow: `0 0 8px currentColor`,
               }}
             >
-              <motion.span
-                key={combo}
-                initial={{ scale: 1.4 }}
-                animate={{ scale: 1 }}
-                transition={{ duration: 0.2 }}
-                className="font-extrabold tabular-nums"
-                style={{
-                  color: tier >= 3 ? '#fda4af' : '#fde047',
-                  fontSize: `${1.1 + tier * 0.15}rem`,
-                  textShadow: `0 0 8px currentColor`,
-                }}
-              >
-                x{combo}
-              </motion.span>
-              <span className="text-white/70 text-[10px] font-bold tracking-widest">
-                COMBO
-              </span>
+              x{combo}
+            </span>
+            <span className="text-white/70 text-[10px] font-bold tracking-widest">
+              COMBO
+            </span>
+          </div>
+          {tier >= 1 && (
+            <div
+              key={`label-${tier}`}
+              className="text-[10px] font-black tracking-[0.3em]"
+              style={{
+                color: tier >= 3 ? '#fb7185' : '#fbbf24',
+                textShadow: `0 0 6px currentColor`,
+              }}
+            >
+              {COMBO_TIER_LABEL[tier]}
             </div>
-            {tier >= 1 && (
-              <motion.div
-                key={`label-${tier}`}
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="text-[10px] font-black tracking-[0.3em]"
-                style={{
-                  color: tier >= 3 ? '#fb7185' : '#fbbf24',
-                  textShadow: `0 0 6px currentColor`,
-                }}
-              >
-                {COMBO_TIER_LABEL[tier]}
-              </motion.div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </div>
+      )}
 
       {/* Outer aura (rotating) — CSS keyframe (GPU). */}
       {!auraOff && (
@@ -261,13 +249,10 @@ export default function AuraCharacter() {
         />
       )}
 
-      {/* Character button */}
-      <motion.button
+      {/* Character button — hover/active via Tailwind (sem framer). */}
+      <button
         onClick={handleClick}
-        whileTap={{ scale: 0.9 }}
-        whileHover={{ scale: 1.04 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 18 }}
-        className="relative w-44 h-44 rounded-full focus:outline-none cursor-pointer"
+        className="relative w-44 h-44 rounded-full focus:outline-none cursor-pointer transition-transform duration-100 hover:scale-[1.04] active:scale-90"
         aria-label="Clicar no personagem"
       >
         <div
@@ -294,7 +279,7 @@ export default function AuraCharacter() {
 
         {/* Click pulse rings (re-keyed on every click via combo or lastClickAt) */}
         <ClickPulse formColor={form.auraGlow} keyStamp={combo} intensity={intensity} />
-      </motion.button>
+      </button>
 
       {/* Form label + crit info */}
       <div className="mt-8 text-center">
@@ -327,18 +312,20 @@ function TechniqueFallbackPulse({
 }) {
   const scale = visualKind === 'aura_explosion' ? 2.2 : visualKind === 'limit_break' ? 2.5 : 1.8;
   const borderColor = visualKind === 'limit_break' ? '#22d3ee' : visualKind === 'meditation' ? '#a7f3d0' : color;
+  const dur = visualKind === 'limit_break' ? '0.9s' : '0.6s';
 
   return (
-    <motion.div
-      initial={{ scale: 0.6, opacity: 0.75 }}
-      animate={{ scale, opacity: 0 }}
-      transition={{ duration: visualKind === 'limit_break' ? 0.9 : 0.6, ease: 'easeOut' }}
-      className="absolute w-48 h-48 rounded-full pointer-events-none border-2"
-      style={{
-        borderColor,
-        boxShadow: `0 0 32px ${borderColor}`,
-        zIndex: 1,
-      }}
+    <div
+      className="aura-technique-fallback absolute w-48 h-48 rounded-full pointer-events-none border-2"
+      style={
+        {
+          borderColor,
+          boxShadow: `0 0 32px ${borderColor}`,
+          zIndex: 1,
+          '--fallback-scale': String(scale),
+          '--fallback-dur': dur,
+        } as React.CSSProperties
+      }
     />
   );
 }
@@ -353,19 +340,16 @@ function ClickPulse({
   intensity: number;
 }) {
   return (
-    <AnimatePresence>
-      <motion.div
-        key={keyStamp}
-        initial={{ scale: 1, opacity: 0.85 }}
-        animate={{ scale: 1.7 * intensity, opacity: 0 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.55, ease: 'easeOut' }}
-        className="absolute inset-0 rounded-full pointer-events-none"
-        style={{
+    <div
+      key={keyStamp}
+      className="aura-click-pulse absolute inset-0 rounded-full pointer-events-none"
+      style={
+        {
           border: `3px solid ${formColor}`,
           boxShadow: `0 0 24px ${formColor}`,
-        }}
-      />
-    </AnimatePresence>
+          '--pulse-end-scale': String(1.7 * intensity),
+        } as React.CSSProperties
+      }
+    />
   );
 }

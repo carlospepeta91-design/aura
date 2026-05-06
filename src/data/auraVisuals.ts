@@ -170,7 +170,11 @@ export function pickInitialEffectiveForDevice(): FxEffectiveQuality {
   const mobile = isMobileEnv();
   const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
   const dpr = window.devicePixelRatio || 1;
-  if (mobile) return 'balanced';
+  if (mobile) {
+    // Mobile com DPR alto (>=3) começa em reduced para evitar canvas pesado.
+    if (dpr >= 3 || cores <= 4) return 'reduced';
+    return 'balanced';
+  }
   if (cores <= 4) return 'balanced';
   if (dpr >= 2 && cores <= 6) return 'balanced';
   return 'high';
@@ -243,7 +247,8 @@ export function capsForQuality(q: FxEffectiveQuality, isMobile: boolean): FxCaps
       enableLightning: true,
       enableShockwaves: true,
       enableBlurFilter: !isMobile,
-      resolutionCap: isMobile ? 1 : 1.25,
+      // balanced: cap 1.5 desktop, 1 mobile.
+      resolutionCap: isMobile ? 1 : 1.5,
       ambientLightningMult: 0.55,
       ambientParticleMult: 0.75,
       maxFloatingTexts: isMobile ? 14 : 20,
@@ -256,7 +261,8 @@ export function capsForQuality(q: FxEffectiveQuality, isMobile: boolean): FxCaps
     enableLightning: true,
     enableShockwaves: true,
     enableBlurFilter: true,
-    resolutionCap: isMobile ? 1.25 : 1.5,
+    // high: cap 2 desktop, 1.5 mobile (mas DPR=3+ raramente chega aqui em auto).
+    resolutionCap: isMobile ? 1.5 : 2,
     ambientLightningMult: 1,
     ambientParticleMult: 1,
     maxFloatingTexts: isMobile ? 16 : 24,
