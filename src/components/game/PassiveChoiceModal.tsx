@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '@/store/gameStore';
 import {
@@ -8,6 +9,7 @@ import {
   FOCUS_COLOR,
 } from '@/data/passives';
 import type { Passive } from '@/types/game';
+import ForgeHammerStrike from './ForgeHammerStrike';
 
 export default function PassiveChoiceModal() {
   const show = useGameStore((s) => s.showPassiveChoiceModal);
@@ -17,6 +19,30 @@ export default function PassiveChoiceModal() {
 
   const form = formId ? forms.find((f) => f.id === formId) : null;
   const options = formId ? getPassivesForForm(formId) : [];
+
+  const [craftingPassiveId, setCraftingPassiveId] = useState<string | null>(
+    null,
+  );
+
+  // Reset ao fechar/trocar formulário.
+  useEffect(() => {
+    if (!show) setCraftingPassiveId(null);
+  }, [show]);
+
+  const craftingPassive = craftingPassiveId
+    ? options.find((p) => p.id === craftingPassiveId) ?? null
+    : null;
+
+  function handleSelect(p: Passive) {
+    if (craftingPassiveId) return;
+    setCraftingPassiveId(p.id);
+  }
+
+  function handleHammerComplete() {
+    const id = craftingPassiveId;
+    if (id) choosePassive(id);
+    setCraftingPassiveId(null);
+  }
 
   return (
     <AnimatePresence>
@@ -72,7 +98,9 @@ export default function PassiveChoiceModal() {
                   <PassiveCard
                     key={p.id}
                     passive={p}
-                    onChoose={() => choosePassive(p.id)}
+                    onChoose={() => handleSelect(p)}
+                    disabled={!!craftingPassiveId}
+                    crafting={craftingPassiveId === p.id}
                   />
                 ))}
               </div>
@@ -82,6 +110,17 @@ export default function PassiveChoiceModal() {
               </p>
             </div>
           </motion.div>
+
+          <ForgeHammerStrike
+            active={!!craftingPassiveId}
+            onComplete={handleHammerComplete}
+            accent={craftingPassive?.accent ?? form.auraGlow}
+            sparkAccent={craftingPassive?.accent ?? form.auraGlow}
+            title={craftingPassive?.name ?? 'Forjando passivo…'}
+            subtitle="Selando sua escolha na aura"
+            strikes={3}
+            completionText="Passivo forjado!"
+          />
         </motion.div>
       )}
     </AnimatePresence>
@@ -91,22 +130,32 @@ export default function PassiveChoiceModal() {
 function PassiveCard({
   passive,
   onChoose,
+  disabled = false,
+  crafting = false,
 }: {
   passive: Passive;
   onChoose: () => void;
+  disabled?: boolean;
+  crafting?: boolean;
 }) {
   const focusColor = FOCUS_COLOR[passive.focus];
   return (
     <motion.button
       type="button"
       onClick={onChoose}
-      whileHover={{ y: -4, scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
+      disabled={disabled}
+      whileHover={disabled ? undefined : { y: -4, scale: 1.02 }}
+      whileTap={disabled ? undefined : { scale: 0.98 }}
       transition={{ type: 'spring', stiffness: 320, damping: 20 }}
-      className="group relative text-left rounded-xl border bg-black/55 p-4 overflow-hidden focus:outline-none focus:ring-2"
+      className="group relative text-left rounded-xl border bg-black/55 p-4 overflow-hidden focus:outline-none focus:ring-2 disabled:cursor-not-allowed"
       style={{
-        borderColor: `${passive.accent}66`,
-        boxShadow: `inset 0 0 18px ${passive.accent}22`,
+        borderColor: crafting
+          ? passive.accent
+          : `${passive.accent}66`,
+        boxShadow: crafting
+          ? `0 0 24px ${passive.accent}aa, inset 0 0 22px ${passive.accent}55`
+          : `inset 0 0 18px ${passive.accent}22`,
+        opacity: disabled && !crafting ? 0.4 : 1,
       }}
     >
       <div

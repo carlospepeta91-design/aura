@@ -247,6 +247,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   auraForgeUpgrades: {},
   pendingFormCinematicId: null,
 
+  // Forge Scene
+  forgeSceneOpen: false,
+  gamePauseStartedAt: null,
+
   // Auto Click (Phase 2.3.4)
   autoClickUnlocked: false,
   autoClickEnabled: false,
@@ -291,6 +295,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     const state = get();
     const now = Date.now();
     const isAuto = opts?.source === 'auto';
+
+    // Bloqueio quando a Forja está aberta — pausa total.
+    if (state.forgeSceneOpen) return;
 
     // Bloqueio de segurança: auto click nunca dispara durante cutscenes/modais.
     if (isAuto) {
@@ -1183,6 +1190,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       prestigeHistory: saved.prestigeHistory,
       auraForgeUpgrades: saved.auraForgeUpgrades ?? {},
       pendingFormCinematicId: null,
+      forgeSceneOpen: false,
+      gamePauseStartedAt: null,
       autoClickUnlocked: saved.autoClickUnlocked === true,
       // Por segurança, ao recarregar voltamos para OFF (evita surpresa).
       autoClickEnabled: false,
@@ -1248,6 +1257,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       pendingPrestigeFragments: 0,
       auraForgeUpgrades: {},
       pendingFormCinematicId: null,
+      forgeSceneOpen: false,
+      gamePauseStartedAt: null,
       autoClickUnlocked: false,
       autoClickEnabled: false,
       upgrades,
@@ -1333,6 +1344,47 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     // Persiste imediatamente.
     get().saveGame();
+  },
+
+  openForgeScene: () => {
+    const state = get();
+    if (state.forgeSceneOpen) return;
+    set({
+      forgeSceneOpen: true,
+      gamePauseStartedAt: Date.now(),
+    });
+  },
+
+  closeForgeScene: () => {
+    const state = get();
+    if (!state.forgeSceneOpen) return;
+    const startedAt = state.gamePauseStartedAt;
+    const pausedMs =
+      startedAt != null ? Math.max(0, Date.now() - startedAt) : 0;
+
+    const nextBossTimerStartedAt =
+      state.bossTimerStartedAt != null
+        ? state.bossTimerStartedAt + pausedMs
+        : null;
+    const nextLastClickAt =
+      state.lastClickAt > 0 ? state.lastClickAt + pausedMs : state.lastClickAt;
+    const nextBuffs = state.activeTechniqueBuffs.map((b) => ({
+      ...b,
+      expiresAt: b.expiresAt + pausedMs,
+    }));
+    const nextStatuses = state.activeEnemyStatuses.map((s) => ({
+      ...s,
+      expiresAt: s.expiresAt + pausedMs,
+    }));
+
+    set({
+      forgeSceneOpen: false,
+      gamePauseStartedAt: null,
+      bossTimerStartedAt: nextBossTimerStartedAt,
+      lastClickAt: nextLastClickAt,
+      activeTechniqueBuffs: nextBuffs,
+      activeEnemyStatuses: nextStatuses,
+    });
   },
 
   startPrestigeCutscene: () => {

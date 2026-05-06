@@ -23,6 +23,7 @@ import AudioEventBridge from '@/components/audio/AudioEventBridge';
 import ArenaPanel from './ArenaPanel';
 import ProgressionTabs from './ProgressionTabs';
 import SettingsCluster from './SettingsCluster';
+import ForgeSceneOverlay from './ForgeSceneOverlay';
 
 export default function GameScreen() {
   useRenderCounter('GameScreen');
@@ -64,7 +65,11 @@ export default function GameScreen() {
 
   useEffect(() => {
     if (!loaded) return;
-    const id = setInterval(() => tick(), 1000);
+    const id = setInterval(() => {
+      // Pausa total enquanto a Forja está aberta.
+      if (useGameStore.getState().forgeSceneOpen) return;
+      tick();
+    }, 1000);
     return () => clearInterval(id);
   }, [tick, loaded]);
 
@@ -84,7 +89,8 @@ export default function GameScreen() {
         s.showPassiveChoiceModal ||
         s.showPrestigeConfirm ||
         s.prestigeCutsceneStage !== null ||
-        s.pendingFormCinematicId !== null
+        s.pendingFormCinematicId !== null ||
+        s.forgeSceneOpen
       ) {
         return;
       }
@@ -205,6 +211,7 @@ export default function GameScreen() {
       <FormTransformationCinematic />
       <PassiveChoiceModal />
       <PrestigeCutscene />
+      <ForgeSceneOverlay />
       <SettingsCluster />
       <FpsMeter />
       <AudioEventBridge />

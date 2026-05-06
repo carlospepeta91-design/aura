@@ -318,6 +318,12 @@ export interface GameState {
   /** Cinemática de transformação em curso (entre TransformationModal e PassiveChoiceModal). */
   pendingFormCinematicId: FormId | null;
 
+  // Forge Scene (cinemática full-screen). NÃO persistidos.
+  /** Se true, a cena cinematográfica da Forja está aberta. */
+  forgeSceneOpen: boolean;
+  /** Timestamp do início da pausa do jogo (quando a Forja abriu). null = não pausado. */
+  gamePauseStartedAt: number | null;
+
   // Auto Click (Phase 2.3.4) — desbloqueado pela Forja
   /** Se o jogador comprou "Mente Autônoma" na Forja. Persistido. */
   autoClickUnlocked: boolean;
@@ -406,6 +412,10 @@ export interface GameState {
   purchaseForgeUpgrade: (upgradeId: string) => void;
   /** Encerra a cinemática de forma e abre PassiveChoiceModal se necessário. */
   endFormCinematic: () => void;
+
+  // Forge Scene actions
+  openForgeScene: () => void;
+  closeForgeScene: () => void;
 
   // Auto Click actions (Phase 2.3.4)
   toggleAutoClick: () => void;

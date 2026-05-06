@@ -14,10 +14,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
 import { isPrestigeUnlocked } from '@/lib/gameMath';
 import { AURA_FORGE_UPGRADES } from '@/data/auraForge';
+import { formatNumber } from '@/lib/formatters';
 import ObjectivePanel from './ObjectivePanel';
 import ActivePassivesPanel from './ActivePassivesPanel';
 import PrestigePanel from './PrestigePanel';
-import AuraForgePanel from './AuraForgePanel';
 
 type TabId = 'objective' | 'passives' | 'prestige' | 'forge';
 
@@ -159,9 +159,100 @@ export default function ProgressionTabs() {
           {active === 'objective' && <ObjectivePanel />}
           {active === 'passives' && <ActivePassivesPanel />}
           {active === 'prestige' && <PrestigePanel />}
-          {active === 'forge' && <AuraForgePanel />}
+          {active === 'forge' && <ForgeTabCTA />}
         </motion.div>
       </AnimatePresence>
     </div>
   );
 }
+
+function ForgeTabCTA() {
+  const openForgeScene = useGameStore((s) => s.openForgeScene);
+  const auraFragments = useGameStore((s) => s.auraFragments);
+  const auraForgeUpgrades = useGameStore((s) => s.auraForgeUpgrades);
+
+  const totalLevels = Object.values(auraForgeUpgrades ?? {}).reduce(
+    (a, b) => a + (b ?? 0),
+    0,
+  );
+
+  return (
+    <motion.button
+      type="button"
+      onClick={openForgeScene}
+      whileHover={{ scale: 1.01 }}
+      whileTap={{ scale: 0.985 }}
+      className="relative w-full text-left rounded-2xl border-2 overflow-hidden p-4 group"
+      style={{
+        borderColor: '#f0abfc55',
+        background:
+          'linear-gradient(135deg, rgba(124,45,18,0.55) 0%, rgba(76,29,149,0.55) 60%, rgba(15,23,42,0.85) 100%)',
+        boxShadow: 'inset 0 0 28px #f0abfc22, 0 0 24px #f0abfc22',
+      }}
+    >
+      <motion.div
+        className="absolute inset-0 pointer-events-none opacity-50"
+        animate={{ opacity: [0.3, 0.6, 0.3] }}
+        transition={{ duration: 2.6, repeat: Infinity }}
+        style={{
+          background:
+            'radial-gradient(ellipse at 30% 110%, rgba(251,146,60,0.4), transparent 60%)',
+        }}
+      />
+      <div className="relative flex items-start gap-3">
+        <div
+          className="text-4xl shrink-0"
+          style={{ filter: 'drop-shadow(0 0 12px #f0abfcaa)' }}
+        >
+          ⚒
+        </div>
+        <div className="min-w-0 flex-1">
+          <div
+            className="text-[10px] uppercase tracking-[0.4em] font-bold"
+            style={{ color: '#f0abfc' }}
+          >
+            Forja da Aura
+          </div>
+          <h3 className="text-lg font-black text-white mt-0.5">
+            Entrar na Câmara da Forja
+          </h3>
+          <p className="text-[11px] text-white/65 leading-snug mt-1">
+            O tempo será suspenso. Forje aprimoramentos permanentes com
+            fragmentos enquanto o mundo aguarda.
+          </p>
+
+          <div className="flex items-center gap-3 mt-2 flex-wrap">
+            <span
+              className="text-[10px] uppercase tracking-widest font-bold px-2 py-0.5 rounded border"
+              style={{
+                color: '#f0abfc',
+                borderColor: '#f0abfc55',
+                background: '#f0abfc10',
+              }}
+            >
+              ✦ {formatNumber(auraFragments)}
+            </span>
+            <span className="text-[10px] text-white/55 tabular-nums">
+              Forjas: {totalLevels}
+            </span>
+          </div>
+
+          <div
+            className="mt-3 inline-flex items-center gap-1 text-[11px] uppercase tracking-widest font-bold px-3 py-1.5 rounded-md border"
+            style={{
+              color: '#fff',
+              borderColor: '#f0abfc',
+              background:
+                'linear-gradient(180deg, #a21caf, #1e1b4b)',
+              boxShadow: '0 0 14px #f0abfc66',
+            }}
+          >
+            ▶ Entrar na Forja
+          </div>
+        </div>
+      </div>
+    </motion.button>
+  );
+}
+
+

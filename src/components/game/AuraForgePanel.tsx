@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
@@ -14,71 +15,241 @@ import {
 } from '@/data/auraForge';
 import { calcForgeModifiers } from '@/lib/gameMath';
 import { formatNumber } from '@/lib/formatters';
+import { forgeError as playForgeError } from '@/lib/forgeAudio';
 import GameCard from '@/components/ui/GameCard';
 import GameButton from '@/components/ui/GameButton';
 import type { AuraForgeUpgrade, ForgeEffect } from '@/types/game';
 
 const FORGE_ACCENT = '#a78bfa';
 
-function describeEffect(effect: ForgeEffect, level: number): string {
+// ---------------------------------------------------------------
+// Helpers de exibição de efeito — retornam dados estruturados
+// para chips visuais no card.
+// ---------------------------------------------------------------
+interface EffectChip {
+  icon: string;
+  label: string;
+  current: string | null;   // valor atual (null se level=0)
+  next: string | null;      // "+X nível seguinte" (null se maxed)
+  progress: number | null;  // 0..1 relativo ao cap (null se sem cap)
+  color: string;
+}
+
+function getEffectChips(
+  effect: ForgeEffect,
+  level: number,
+  maxLevel: number,
+  accent: string,
+): EffectChip[] {
+  const isMaxed = level >= maxLevel;
+  const nextLevel = level + 1;
+
   switch (effect.type) {
-    case 'initialKi':
-      return level > 0
-        ? `Ki inicial: +${formatNumber(effect.valuePerLevel * level)}`
-        : `+${effect.valuePerLevel} Ki por nível`;
-    case 'bossDamageMult': {
-      const pct = Math.round(effect.valuePerLevel * 100);
-      const cur = Math.round(((1 + effect.valuePerLevel * level) - 1) * 100);
-      return level > 0
-        ? `Dano vs bosses: +${cur}% (atual)`
-        : `+${pct}% dano contra bosses por nível`;
+    case 'initialKi': {
+      const cur = effect.valuePerLevel * level;
+      const inc = effect.valuePerLevel;
+      return [{
+        icon: '✨',
+        label: 'Ki inicial',
+        current: level > 0 ? `+${formatNumber(cur)}` : null,
+        next: !isMaxed ? `+${formatNumber(inc)}/nível` : null,
+        progress: null,
+        color: '#fbbf24',
+      }];
     }
-    case 'bossTimerExtend':
-      return level > 0
-        ? `+${(effect.miniBossMs / 1000) * level}s mini-chefão · +${(effect.ascensionMs / 1000) * level}s ascensão`
-        : `+${effect.miniBossMs / 1000}s mini-chefão / +${effect.ascensionMs / 1000}s ascensão por nível`;
+    case 'bossDamageMult': {
+      const curPct = Math.round(effect.valuePerLevel * level * 100);
+      const incPct = Math.round(effect.valuePerLevel * 100);
+      return [{
+        icon: '⚔️',
+        label: 'Dano vs Bosses',
+        current: level > 0 ? `+${curPct}%` : null,
+        next: !isMaxed ? `+${incPct}% nível ${nextLevel}` : null,
+        progress: null,
+        color: '#fb7185',
+      }];
+    }
+    case 'bossTimerExtend': {
+      const curMs = (effect.miniBossMs / 1000) * level;
+      const curAs = (effect.ascensionMs / 1000) * level;
+      const incMs = effect.miniBossMs / 1000;
+      const incAs = effect.ascensionMs / 1000;
+      return [
+        {
+          icon: '⏱',
+          label: 'Tempo Mini-Boss',
+          current: level > 0 ? `+${curMs}s` : null,
+          next: !isMaxed ? `+${incMs}s/nível` : null,
+          progress: null,
+          color: '#fb7185',
+        },
+        {
+          icon: '⏳',
+          label: 'Tempo Ascensão',
+          current: level > 0 ? `+${curAs}s` : null,
+          next: !isMaxed ? `+${incAs}s/nível` : null,
+          progress: null,
+          color: '#f97316',
+        },
+      ];
+    }
     case 'essenceChanceAdd': {
-      const pct = Math.round(effect.valuePerLevel * 100);
-      const cur = Math.round(effect.valuePerLevel * level * 100);
-      return level > 0
-        ? `+${cur}% chance de Essência (atual)`
-        : `+${pct}% chance de Essência por nível`;
+      const curPct = Math.round(effect.valuePerLevel * level * 100);
+      const incPct = Math.round(effect.valuePerLevel * 100);
+      return [{
+        icon: '🟣',
+        label: 'Chance Essência',
+        current: level > 0 ? `+${curPct}%` : null,
+        next: !isMaxed ? `+${incPct}%/nível` : null,
+        progress: null,
+        color: '#a78bfa',
+      }];
     }
     case 'cooldownReduce': {
-      const pct = Math.round(effect.valuePerLevel * 100);
-      const curRaw = effect.valuePerLevel * level;
-      const cur = Math.round(Math.min(effect.cap, curRaw) * 100);
-      return level > 0
-        ? `-${cur}% cooldown técnicas (cap -${Math.round(effect.cap * 100)}%)`
-        : `-${pct}% cooldown por nível (cap -${Math.round(effect.cap * 100)}%)`;
+      const raw = effect.valuePerLevel * level;
+      const cur = Math.min(effect.cap, raw);
+      const curPct = Math.round(cur * 100);
+      const nextRaw = effect.valuePerLevel * nextLevel;
+      const nextCur = Math.min(effect.cap, nextRaw);
+      const nextPct = Math.round(nextCur * 100);
+      return [{
+        icon: '🌀',
+        label: 'Cooldown Técnicas',
+        current: level > 0 ? `-${curPct}%` : null,
+        next: !isMaxed && cur < effect.cap
+          ? `-${nextPct}% nível ${nextLevel}`
+          : !isMaxed ? `Cap atingido` : null,
+        progress: cur / effect.cap,
+        color: '#67e8f9',
+      }];
     }
     case 'enemyHpReduce': {
-      const pct = Math.round(effect.valuePerLevel * 100);
-      const curRaw = effect.valuePerLevel * level;
-      const cur = Math.round(Math.min(effect.cap, curRaw) * 100);
-      return level > 0
-        ? `-${cur}% HP inimigos (cap -${Math.round(effect.cap * 100)}%)`
-        : `-${pct}% HP inimigos por nível (cap -${Math.round(effect.cap * 100)}%)`;
+      const raw = effect.valuePerLevel * level;
+      const cur = Math.min(effect.cap, raw);
+      const curPct = Math.round(cur * 100);
+      const nextRaw = effect.valuePerLevel * nextLevel;
+      const nextCur = Math.min(effect.cap, nextRaw);
+      const nextPct = Math.round(nextCur * 100);
+      return [{
+        icon: '🩸',
+        label: 'HP Inimigos',
+        current: level > 0 ? `-${curPct}%` : null,
+        next: !isMaxed && cur < effect.cap
+          ? `-${nextPct}% nível ${nextLevel}`
+          : !isMaxed ? `Cap atingido` : null,
+        progress: cur / effect.cap,
+        color: '#fb7185',
+      }];
     }
     case 'unlockStatusEffect':
-      if (effect.status === 'bleed') {
-        return level > 0
-          ? 'Sangramento ativo · clique manual aplica Dano Elemental/s por 5s'
-          : 'Desbloqueia Sangramento: clique manual aplica Dano Elemental/s por 5s';
-      }
-      return level > 0
-        ? 'Queimação ativa · 20% ao clicar, 1.5x Dano Elemental/s por 5s'
-        : 'Desbloqueia Queimação: 20% ao clicar, 1.5x Dano Elemental/s por 5s';
-    case 'noop':
-      return 'Efeito experimental — em desenvolvimento.';
+      return [{
+        icon: effect.status === 'bleed' ? '🩸' : '🔥',
+        label: effect.status === 'bleed' ? 'Sangramento' : 'Queimação',
+        current: level > 0 ? 'Ativo' : null,
+        next: level === 0 ? 'Desbloqueia' : null,
+        progress: null,
+        color: effect.status === 'bleed' ? '#fb7185' : '#f97316',
+      }];
     case 'unlockAutoClick':
-      return level > 0
-        ? `Auto Click desbloqueado · ${effect.rate} cliques/s`
-        : `Desbloqueia Auto Click (${effect.rate} cliques/s) — clique automático no personagem.`;
+      return [{
+        icon: '🤖',
+        label: 'Auto Click',
+        current: level > 0 ? `${effect.rate} cliques/s` : null,
+        next: level === 0 ? 'Desbloqueia' : null,
+        progress: null,
+        color: accent,
+      }];
+    case 'noop':
+      return [{
+        icon: '🧪',
+        label: 'Experimental',
+        current: null,
+        next: 'Em desenvolvimento',
+        progress: null,
+        color: '#94a3b8',
+      }];
   }
 }
 
-export default function AuraForgePanel() {
+function ForgeEffectStats({
+  effect,
+  level,
+  maxLevel,
+  accent,
+}: {
+  effect: ForgeEffect;
+  level: number;
+  maxLevel: number;
+  accent: string;
+}) {
+  const chips = getEffectChips(effect, level, maxLevel, accent);
+  return (
+    <div className="flex flex-wrap gap-1.5 mt-1.5">
+      {chips.map((chip, i) => (
+        <div
+          key={i}
+          className="flex flex-col gap-0.5 rounded-md border px-2 py-1 min-w-[72px]"
+          style={{
+            borderColor: `${chip.color}44`,
+            background: `${chip.color}0d`,
+          }}
+        >
+          {/* Label */}
+          <div
+            className="text-[8.5px] uppercase tracking-wider font-bold leading-none"
+            style={{ color: `${chip.color}bb` }}
+          >
+            {chip.icon} {chip.label}
+          </div>
+          {/* Valor atual */}
+          {chip.current !== null ? (
+            <div
+              className="text-[13px] font-black leading-tight tabular-nums"
+              style={{ color: chip.color }}
+            >
+              {chip.current}
+            </div>
+          ) : (
+            <div className="text-[11px] text-white/30 leading-tight">—</div>
+          )}
+          {/* Barra de progresso para efeitos com cap */}
+          {chip.progress !== null && (
+            <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden mt-0.5">
+              <motion.div
+                className="h-full rounded-full"
+                style={{ background: chip.color }}
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.min(1, chip.progress) * 100}%` }}
+                transition={{ duration: 0.5, ease: 'easeOut' }}
+              />
+            </div>
+          )}
+          {/* Preview do próximo nível */}
+          {chip.next !== null && (
+            <div className="text-[9px] leading-none mt-0.5" style={{ color: `${chip.color}88` }}>
+              {chip.next}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function AuraForgePanel({
+  disabled = false,
+  craftingUpgradeId = null,
+  onPurchaseRequest,
+}: {
+  disabled?: boolean;
+  craftingUpgradeId?: string | null;
+  onPurchaseRequest?: (upgradeId: string) => void;
+} = {}) {
+  const [deniedNonce, setDeniedNonce] = useState<{
+    id: string;
+    at: number;
+  } | null>(null);
+
   const {
     auraFragments,
     auraForgeUpgrades,
@@ -168,17 +339,44 @@ export default function AuraForgePanel() {
       </div>
 
       <div className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1 custom-scroll">
-        {AURA_FORGE_UPGRADES.map((u) => (
-          <ForgeUpgradeRow
-            key={u.id}
-            upgrade={u}
-            level={auraForgeUpgrades?.[u.id] ?? 0}
-            fragments={auraFragments}
-            totalPrestiges={totalPrestiges}
-            recommended={recommendedIds.has(u.id)}
-            onBuy={() => purchaseForgeUpgrade(u.id)}
-          />
-        ))}
+        {AURA_FORGE_UPGRADES.map((u) => {
+          const lvl = auraForgeUpgrades?.[u.id] ?? 0;
+          const requiredPrestiges = u.unlockCondition?.totalPrestiges ?? 0;
+          const isLocked =
+            requiredPrestiges > 0 && totalPrestiges < requiredPrestiges;
+          const maxed = lvl >= u.maxLevel;
+          const cost = maxed ? Infinity : getForgeUpgradeCost(u, lvl);
+          const canAfford = !maxed && !isLocked && auraFragments >= cost;
+
+          return (
+            <ForgeUpgradeRow
+              key={u.id}
+              upgrade={u}
+              level={lvl}
+              fragments={auraFragments}
+              totalPrestiges={totalPrestiges}
+              recommended={recommendedIds.has(u.id)}
+              disabled={disabled}
+              crafting={craftingUpgradeId === u.id}
+              deniedNonce={
+                deniedNonce && deniedNonce.id === u.id
+                  ? deniedNonce.at
+                  : 0
+              }
+              onBuy={() => {
+                if (disabled) return;
+                if (maxed || isLocked) return;
+                if (!canAfford) {
+                  playForgeError();
+                  setDeniedNonce({ id: u.id, at: Date.now() });
+                  return;
+                }
+                if (onPurchaseRequest) onPurchaseRequest(u.id);
+                else purchaseForgeUpgrade(u.id);
+              }}
+            />
+          );
+        })}
       </div>
     </GameCard>
   );
@@ -191,6 +389,9 @@ function ForgeUpgradeRow({
   totalPrestiges,
   recommended,
   onBuy,
+  disabled = false,
+  crafting = false,
+  deniedNonce = 0,
 }: {
   upgrade: AuraForgeUpgrade;
   level: number;
@@ -198,19 +399,32 @@ function ForgeUpgradeRow({
   totalPrestiges: number;
   recommended?: boolean;
   onBuy: () => void;
+  disabled?: boolean;
+  crafting?: boolean;
+  deniedNonce?: number;
 }) {
   const accent = FORGE_CATEGORY_COLOR[upgrade.category];
   const maxed = level >= upgrade.maxLevel;
   const requiredPrestiges = upgrade.unlockCondition?.totalPrestiges ?? 0;
   const locked = requiredPrestiges > 0 && totalPrestiges < requiredPrestiges;
   const cost = maxed ? Infinity : getForgeUpgradeCost(upgrade, level);
-  const canBuy = !maxed && !locked && fragments >= cost;
+  const canAfford = !maxed && !locked && fragments >= cost;
+  const buttonDisabled = disabled || maxed || locked || crafting;
   const tags = FORGE_TAGS[upgrade.id] ?? [];
   const showRecommended = !!recommended && !maxed && !locked;
+
+  const denied = deniedNonce > 0;
 
   return (
     <motion.div
       whileHover={{ scale: locked ? 1 : 1.005 }}
+      animate={
+        denied
+          ? { x: [0, -8, 8, -6, 6, -3, 3, 0] }
+          : { x: 0 }
+      }
+      transition={{ duration: 0.4 }}
+      key={`row-${upgrade.id}-${deniedNonce}`}
       className="rounded-lg border bg-black/45 p-2.5 relative overflow-hidden"
       style={{
         borderColor: showRecommended
@@ -263,9 +477,12 @@ function ForgeUpgradeRow({
             <p className="text-[10.5px] text-white/65 leading-snug mt-0.5">
               {upgrade.description}
             </p>
-            <p className="text-[10px] text-white/55 leading-snug mt-1" style={{ color: accent }}>
-              {describeEffect(upgrade.effect, level)}
-            </p>
+            <ForgeEffectStats
+              effect={upgrade.effect}
+              level={level}
+              maxLevel={upgrade.maxLevel}
+              accent={accent}
+            />
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-1.5">
                 {tags.map((t) => {
@@ -294,6 +511,17 @@ function ForgeUpgradeRow({
         <div className="text-[10px] text-white/55 tabular-nums">
           Nível <span className="text-white font-bold">{level}</span>
           <span className="text-white/40"> / {upgrade.maxLevel}</span>
+          {denied && (
+            <motion.span
+              key={`denied-${deniedNonce}`}
+              initial={{ opacity: 0, y: 2 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="ml-2 text-[10px] font-bold text-rose-300"
+            >
+              ✕ Fragmentos insuficientes
+            </motion.span>
+          )}
         </div>
         {locked ? (
           <span className="text-[10px] text-white/45">
@@ -306,18 +534,19 @@ function ForgeUpgradeRow({
         ) : (
           <GameButton
             onClick={onBuy}
-            disabled={!canBuy}
+            disabled={buttonDisabled}
             variant="secondary"
             className="!py-1 !px-3 !text-[11px]"
             style={{
-              background: canBuy
+              background: canAfford
                 ? `linear-gradient(180deg, ${accent}cc, #1e1b4b)`
                 : undefined,
-              borderColor: canBuy ? accent : undefined,
-              color: canBuy ? '#fff' : undefined,
+              borderColor: canAfford ? accent : undefined,
+              color: canAfford ? '#fff' : undefined,
+              opacity: buttonDisabled ? 0.55 : !canAfford ? 0.85 : 1,
             }}
           >
-            ✦ {formatNumber(cost)}
+            {crafting ? '⚒ Forjando…' : `✦ ${formatNumber(cost)}`}
           </GameButton>
         )}
       </div>

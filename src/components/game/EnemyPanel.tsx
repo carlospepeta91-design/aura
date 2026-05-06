@@ -36,6 +36,8 @@ export default function EnemyPanel() {
   const enemy = useGameStore((s) => s.currentEnemy);
   const enemiesDefeated = useGameStore((s) => s.enemiesDefeated);
   const bossTimerStartedAt = useGameStore((s) => s.bossTimerStartedAt);
+  const forgeSceneOpen = useGameStore((s) => s.forgeSceneOpen);
+  const gamePauseStartedAt = useGameStore((s) => s.gamePauseStartedAt);
   const stats = useGameStore(
     useShallow((s) => ({
       clickDamage: s.clickDamage,
@@ -82,7 +84,14 @@ export default function EnemyPanel() {
 
   const remainingMs =
     isBoss && bossTimerStartedAt != null
-      ? Math.max(0, timerMs - (now - bossTimerStartedAt))
+      ? Math.max(
+          0,
+          timerMs -
+            ((forgeSceneOpen && gamePauseStartedAt != null
+              ? gamePauseStartedAt
+              : now) -
+              bossTimerStartedAt),
+        )
       : 0;
   const remainingSec = Math.ceil(remainingMs / 1000);
   const timerPct =

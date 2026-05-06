@@ -161,7 +161,7 @@ function TechniqueTile({
         onBlur={() => handleHover(false)}
         onTouchStart={() => openTipTemporarily()}
         aria-label={`${technique.name}. ${technique.description}. Estado: ${reasonLabel}.`}
-        className={`relative aspect-square rounded-xl border overflow-hidden text-center select-none focus:outline-none focus:ring-2 focus:ring-white/40 transition-transform duration-150 ${
+        className={`relative w-full aspect-square rounded-xl border overflow-hidden text-center select-none focus:outline-none focus:ring-2 focus:ring-white/40 transition-transform duration-150 ${
           a.available
             ? 'bg-cyan-500/15 border-cyan-300/40 hover:bg-cyan-400/25 hover:scale-105 active:scale-95'
             : locked
