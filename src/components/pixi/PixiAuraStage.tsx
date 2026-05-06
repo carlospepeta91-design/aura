@@ -31,6 +31,15 @@ import {
   resolveEffective,
 } from '@/data/auraVisuals';
 import { setFxRuntime } from '@/lib/fxRuntime';
+import {
+  getPerfFlags,
+  incPixiTickerCount,
+  incDomListenerCount,
+  reportCounts,
+  startPageFpsSampler,
+  stopPageFpsSampler,
+  getPageFpsWindow,
+} from '@/lib/perfRuntime';
 
 export interface PixiAuraStageProps {
   currentFormId: FormId;
@@ -78,12 +87,16 @@ interface Lightning {
 }
 
 // --- Hysteresis FPS controller --------------------------------
+// Thresholds usados sobre min(pageFps, pixiFps) — sinal mais
+// confiável que ticker.FPS sozinho. Hysteresis larga (≥6 FPS de
+// gap entre down e up) para evitar oscilação.
 const FPS_DOWN_TO_BALANCED = 45;
 const FPS_DOWN_TO_REDUCED = 32;
-const FPS_UP_TO_BALANCED = 52; // sair de Reduzido para Balanceado
-const FPS_UP_TO_HIGH = 58;     // sair de Balanceado para Alto
+const FPS_DOWN_TO_OFF = 22;
+const FPS_UP_TO_BALANCED = 52;
+const FPS_UP_TO_HIGH = 58;
+const FPS_UP_TO_REDUCED = 36; // só sai de 'off' se voltou a respirar.
 const DECISION_COOLDOWN_MS = 4000;
-const SAMPLE_WINDOW_MS = 1500;
 
 export default function PixiAuraStage(props: PixiAuraStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -141,9 +154,8 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
     let lastEffective: FxEffectiveQuality = effective;
     let blurApplied = false;
 
-    // FPS sampler (rolling avg)
+    // FPS sampler (rolling avg) — amostras do ticker do Pixi.
     let fpsSamples: number[] = [];
-    let fpsSamplesAt = 0;
 
     // Debug throttle
     let lastDebugPushAt = 0;
@@ -169,7 +181,9 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
 
     function applyBlurFilters() {
       const caps = getCaps();
-      if (caps.enableBlurFilter && !blurApplied) {
+      const flags = getPerfFlags();
+      const wantBlur = caps.enableBlurFilter && !flags.disableFilters;
+      if (wantBlur && !blurApplied) {
         try {
           bgGlow.filters = [new BlurFilter({ strength: 8 })];
           coreGlow.filters = [new BlurFilter({ strength: 4 })];
@@ -177,7 +191,7 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
         } catch {
           /* ignore */
         }
-      } else if (!caps.enableBlurFilter && blurApplied) {
+      } else if (!wantBlur && blurApplied) {
         bgGlow.filters = [];
         coreGlow.filters = [];
         blurApplied = false;
@@ -247,6 +261,7 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
     function spawnParticle(burst = false) {
       const caps = getCaps();
       if (caps.maxParticles <= 0) return;
+      if (getPerfFlags().disableParticles) return;
       if (particles.length >= caps.maxParticles) return;
       const cfg = AURA_VISUALS[propsRef.current.currentFormId];
       const { cx, cy } = getCenter();
@@ -285,6 +300,7 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
     }) {
       const caps = getCaps();
       if (!caps.enableShockwaves) return;
+      if (getPerfFlags().disableProjectileTrails) return;
       // Cap total shockwaves in flight pra não acumular.
       if (shockwaves.length > 8) return;
       const { cx, cy } = getCenter();
@@ -306,6 +322,7 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
     function spawnLightning(color: number) {
       const caps = getCaps();
       if (!caps.enableLightning) return;
+      if (getPerfFlags().disableProjectileTrails) return;
       if (lightnings.length > 6) return;
       const { cx, cy } = getCenter();
       const angle = Math.random() * Math.PI * 2;
@@ -474,25 +491,32 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
     }
 
     // -------- Adaptive FPS controller (Auto only) ------------
+    // Mede FPS REAL da página (rAF) via perfRuntime.startPageFpsSampler.
+    // Pixi.ticker.FPS pode reportar 60 mesmo com a página engasgada,
+    // então não é confiável como sinal único.
     function maybeAdjustAuto(now: number) {
       if (propsRef.current.quality !== 'auto') return;
       if (now - lastDecisionAt < DECISION_COOLDOWN_MS) return;
-      // FPS médio em janela curta
-      const cutoff = now - SAMPLE_WINDOW_MS;
-      // Mantém só amostras dentro da janela (já adicionadas em ordem).
-      while (fpsSamples.length > 0 && fpsSamplesAt - SAMPLE_WINDOW_MS > now) {
-        fpsSamples.shift();
+
+      // Combina o ticker do Pixi com o FPS real da página.
+      // Pega o pior dos dois para evitar over-confidence do Pixi.
+      const pageAvg = getPageFpsWindow(60);
+      if (pageAvg <= 0) return; // ainda aquecendo
+      let avg = pageAvg;
+      if (fpsSamples.length >= 8) {
+        let sum = 0;
+        for (const v of fpsSamples) sum += v;
+        const pixiAvg = sum / fpsSamples.length;
+        avg = Math.min(pageAvg, pixiAvg);
       }
-      if (fpsSamples.length < 8) return;
-      let sum = 0;
-      for (const v of fpsSamples) sum += v;
-      const avg = sum / fpsSamples.length;
 
       let next: FxEffectiveQuality = autoEffective;
-      // Down-shift
-      if (autoEffective === 'high' && avg < FPS_DOWN_TO_BALANCED) next = 'balanced';
-      else if (autoEffective === 'balanced' && avg < FPS_DOWN_TO_REDUCED) next = 'reduced';
-      // Up-shift (nunca volta para 'off' automaticamente)
+      // Down-shift agressivo se FPS muito ruim.
+      if (avg < FPS_DOWN_TO_OFF) next = 'off';
+      else if (autoEffective !== 'reduced' && autoEffective !== 'off' && avg < FPS_DOWN_TO_REDUCED) next = 'reduced';
+      else if (autoEffective === 'high' && avg < FPS_DOWN_TO_BALANCED) next = 'balanced';
+      // Up-shift gradual (nunca de 'off' direto pra 'high').
+      else if (autoEffective === 'off' && avg > FPS_UP_TO_REDUCED) next = 'reduced';
       else if (autoEffective === 'reduced' && avg > FPS_UP_TO_BALANCED) next = 'balanced';
       else if (autoEffective === 'balanced' && avg > FPS_UP_TO_HIGH) next = 'high';
 
@@ -501,7 +525,6 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
         lastDecisionAt = now;
         fpsSamples = [];
       }
-      void cutoff;
     }
 
     // Init Pixi -------------------------------------------------
@@ -522,6 +545,8 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
         app.destroy(true, { children: true, texture: true });
         return;
       }
+      incPixiTickerCount(1);
+      startPageFpsSampler();
 
       host.appendChild(app.canvas);
       app.canvas.style.pointerEvents = 'none';
@@ -568,6 +593,7 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
         setFxRuntime({ tickerActive: !document.hidden });
       };
       document.addEventListener('visibilitychange', onVisibility);
+      incDomListenerCount(1);
 
       let currentForm: FormId = propsRef.current.currentFormId;
 
@@ -597,7 +623,6 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
         const fps = ticker.FPS;
         if (Number.isFinite(fps) && fps > 0) {
           fpsSamples.push(fps);
-          fpsSamplesAt = now;
           if (fpsSamples.length > 120) fpsSamples.shift();
         }
 
@@ -757,6 +782,13 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
             resolution: app.renderer.resolution,
             tickerActive: true,
           });
+          reportCounts({
+            particles: particles.length,
+            shockwaves: shockwaves.length,
+            lightnings: lightnings.length,
+            enemies: 1,
+            projectiles: 0,
+          });
         }
       };
 
@@ -767,16 +799,21 @@ export default function PixiAuraStage(props: PixiAuraStageProps) {
     return () => {
       cancelled = true;
       if (ro) ro.disconnect();
-      if (onVisibility) document.removeEventListener('visibilitychange', onVisibility);
+      if (onVisibility) {
+        document.removeEventListener('visibilitychange', onVisibility);
+        incDomListenerCount(-1);
+      }
       const a = appRef.current;
       if (a) {
         try {
           a.ticker.stop();
           a.destroy(true, { children: true, texture: true });
+          incPixiTickerCount(-1);
         } catch {
           /* ignore */
         }
       }
+      stopPageFpsSampler();
       // Limpa pools (objetos já foram destruídos com a stage).
       particles.length = 0;
       shockwaves.length = 0;

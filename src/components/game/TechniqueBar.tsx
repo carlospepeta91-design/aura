@@ -1,6 +1,5 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
 import { TECHNIQUES } from '@/data/techniques';
 import { useGameStore } from '@/store/gameStore';
 import { formatNumber } from '@/lib/formatters';
@@ -62,23 +61,19 @@ export default function TechniqueBar() {
           ].filter(Boolean);
 
           return (
-            <motion.button
+            <button
               key={technique.id}
               onClick={() => activateTechnique(technique.id)}
               disabled={!a.available}
               title={`${technique.name}: ${technique.description}`}
               aria-label={`Usar técnica ${technique.name}`}
-              whileHover={a.available ? { scale: 1.03 } : undefined}
-              whileTap={a.available ? { scale: 0.96 } : undefined}
-              animate={justUsed ? { boxShadow: ['0 0 0px rgba(34,211,238,0)', '0 0 22px rgba(34,211,238,0.8)', '0 0 0px rgba(34,211,238,0)'] } : undefined}
-              transition={{ duration: 0.55 }}
-              className={`relative overflow-hidden rounded-xl border px-2.5 py-2 text-left min-h-[92px] transition ${
+              className={`relative overflow-hidden rounded-xl border px-2.5 py-2 text-left min-h-[92px] transition-transform duration-150 ${
                 a.available
-                  ? 'bg-cyan-500/15 border-cyan-300/35 hover:bg-cyan-400/20 text-white'
+                  ? 'bg-cyan-500/15 border-cyan-300/35 hover:bg-cyan-400/20 hover:scale-[1.03] active:scale-95 text-white'
                   : locked
                     ? 'bg-slate-950/50 border-white/5 text-white/35'
                     : 'bg-slate-900/70 border-white/10 text-white/65'
-              }`}
+              } ${justUsed ? 'tech-just-used' : ''}`}
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="text-2xl leading-none drop-shadow-[0_0_10px_rgba(255,255,255,0.45)]">
@@ -110,28 +105,20 @@ export default function TechniqueBar() {
                 />
               )}
 
-              <AnimatePresence>
-                {active && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: [0.35, 0.75, 0.35] }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 1.2, repeat: Infinity }}
-                    className="absolute inset-0 pointer-events-none bg-emerald-300/10"
-                  />
-                )}
-              </AnimatePresence>
-
-              {justUsed && (
-                <motion.span
-                  key={`${technique.id}-${techniqueEventNonce}`}
-                  initial={{ scale: 0.4, opacity: 0.8 }}
-                  animate={{ scale: 1.7, opacity: 0 }}
-                  transition={{ duration: 0.45 }}
-                  className="absolute inset-0 rounded-xl border border-cyan-200/70 pointer-events-none"
+              {active && (
+                <div
+                  className="aura-pulse-opacity absolute inset-0 pointer-events-none bg-emerald-300/10"
+                  style={{ ['--pulse-min' as string]: '0.35', ['--pulse-max' as string]: '0.75', ['--pulse-dur' as string]: '1.2s' }}
                 />
               )}
-            </motion.button>
+
+              {justUsed && (
+                <span
+                  key={`${technique.id}-${techniqueEventNonce}`}
+                  className="tech-ripple absolute inset-0 rounded-xl border border-cyan-200/70 pointer-events-none"
+                />
+              )}
+            </button>
           );
         })}
       </div>

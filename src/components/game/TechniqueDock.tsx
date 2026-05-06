@@ -11,7 +11,6 @@
 // ============================================================
 
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { TECHNIQUES } from '@/data/techniques';
 import { useGameStore } from '@/store/gameStore';
@@ -152,7 +151,7 @@ function TechniqueTile({
 
   return (
     <div className="relative">
-      <motion.button
+      <button
         ref={tileRef}
         type="button"
         onClick={handleClick}
@@ -161,26 +160,17 @@ function TechniqueTile({
         onFocus={() => handleHover(true)}
         onBlur={() => handleHover(false)}
         onTouchStart={() => openTipTemporarily()}
-        whileHover={a.available ? { scale: 1.05 } : undefined}
-        whileTap={a.available ? { scale: 0.95 } : undefined}
-        animate={
-          shakeKey > 0
-            ? { x: [0, -4, 4, -2, 2, 0] }
-            : justUsed
-              ? { boxShadow: [`0 0 0px ${accent}00`, `0 0 22px ${accent}cc`, `0 0 0px ${accent}00`] }
-              : undefined
-        }
-        transition={{ duration: shakeKey > 0 ? 0.3 : 0.55 }}
         aria-label={`${technique.name}. ${technique.description}. Estado: ${reasonLabel}.`}
-        className={`relative aspect-square rounded-xl border overflow-hidden text-center select-none focus:outline-none focus:ring-2 focus:ring-white/40 ${
+        className={`relative aspect-square rounded-xl border overflow-hidden text-center select-none focus:outline-none focus:ring-2 focus:ring-white/40 transition-transform duration-150 ${
           a.available
-            ? 'bg-cyan-500/15 border-cyan-300/40 hover:bg-cyan-400/25'
+            ? 'bg-cyan-500/15 border-cyan-300/40 hover:bg-cyan-400/25 hover:scale-105 active:scale-95'
             : locked
               ? 'bg-slate-950/60 border-white/5 opacity-70'
               : 'bg-slate-900/70 border-white/10'
-        }`}
+        } ${justUsed ? 'tech-just-used-accent' : ''} ${shakeKey > 0 ? 'tech-shake' : ''}`}
         style={{
           boxShadow: a.available ? `0 0 18px ${accent}44, inset 0 0 12px ${accent}22` : undefined,
+          ['--accent-color' as string]: `${accent}cc`,
         }}
       >
         {/* Ícone grande */}
@@ -212,14 +202,14 @@ function TechniqueTile({
 
         {/* Glow quando disponível */}
         {a.available && (
-          <motion.div
+          <div
             aria-hidden
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: [0.4, 0.8, 0.4] }}
-            transition={{ duration: 2.4, repeat: Infinity }}
-            className="absolute inset-0 pointer-events-none rounded-xl"
+            className="aura-pulse-opacity absolute inset-0 pointer-events-none rounded-xl"
             style={{
               boxShadow: `inset 0 0 14px ${accent}77`,
+              ['--pulse-min' as string]: '0.4',
+              ['--pulse-max' as string]: '0.8',
+              ['--pulse-dur' as string]: '2.4s',
             }}
           />
         )}
@@ -238,36 +228,30 @@ function TechniqueTile({
         </span>
 
         {/* Active buff pulse */}
-        <AnimatePresence>
-          {active && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: [0.15, 0.5, 0.15] }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 1.2, repeat: Infinity }}
-              className="absolute inset-0 pointer-events-none rounded-xl bg-emerald-300/15"
-            />
-          )}
-        </AnimatePresence>
+        {active && (
+          <div
+            className="aura-pulse-opacity absolute inset-0 pointer-events-none rounded-xl bg-emerald-300/15"
+            style={{
+              ['--pulse-min' as string]: '0.15',
+              ['--pulse-max' as string]: '0.5',
+              ['--pulse-dur' as string]: '1.2s',
+            }}
+          />
+        )}
 
         {/* Just used pulse ring */}
         {justUsed && (
-          <motion.span
+          <span
             key={`pulse-${technique.id}-${eventNonce}`}
-            initial={{ scale: 0.5, opacity: 0.85 }}
-            animate={{ scale: 1.6, opacity: 0 }}
-            transition={{ duration: 0.45 }}
-            className="absolute inset-0 rounded-xl border pointer-events-none"
+            className="tech-ripple absolute inset-0 rounded-xl border pointer-events-none"
             style={{ borderColor: accent }}
           />
         )}
-      </motion.button>
+      </button>
 
-      <AnimatePresence>
-        {tipOpen && (
-          <TechniqueTooltip technique={technique} availability={a} accent={accent} />
-        )}
-      </AnimatePresence>
+      {tipOpen && (
+        <TechniqueTooltip technique={technique} availability={a} accent={accent} />
+      )}
     </div>
   );
 }

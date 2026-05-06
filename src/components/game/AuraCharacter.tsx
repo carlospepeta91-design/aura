@@ -7,6 +7,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
 import { getComboTier, COMBO_TIER_LABEL } from '@/lib/gameMath';
 import { useFxQuality } from '@/components/pixi/FxSettingsButton';
+import { usePerfFlags } from '@/hooks/usePerfFlags';
+import { useRenderCounter } from '@/hooks/useRenderCounter';
 import type { TechniqueVisualKind } from '@/types/game';
 
 // Pixi é client-only — evita SSR e quebra de build.
@@ -28,6 +30,8 @@ function usePrefersReducedMotion() {
 }
 
 export default function AuraCharacter() {
+  useRenderCounter('AuraCharacter');
+  const flags = usePerfFlags();
   const {
     currentFormId,
     forms,
@@ -61,7 +65,8 @@ export default function AuraCharacter() {
 
   const [fxQuality] = useFxQuality();
   const reducedMotion = usePrefersReducedMotion();
-  const pixiEnabled = fxQuality !== 'off';
+  const pixiEnabled = fxQuality !== 'off' && !flags.disableParticles;
+  const auraOff = flags.disableAura || flags.disableFramerMotionDuringGameplay;
 
   const form = forms.find((f) => f.id === currentFormId)!;
   const tier = getComboTier(combo);
@@ -180,71 +185,79 @@ export default function AuraCharacter() {
         )}
       </AnimatePresence>
 
-      {/* Outer aura (rotating) */}
-      <motion.div
-        className={`absolute w-72 h-72 rounded-full bg-gradient-to-br ${form.auraColor} blur-2xl`}
-        animate={{
-          scale: [1, 1.15 * intensity, 1],
-          rotate: [0, 360],
-        }}
-        transition={{
-          scale: { duration: pulseSpeed * 1.6, repeat: Infinity, ease: 'easeInOut' },
-          rotate: { duration: 24, repeat: Infinity, ease: 'linear' },
-        }}
-      />
+      {/* Outer aura (rotating) — CSS keyframe (GPU). */}
+      {!auraOff && (
+        <div
+          className={`absolute w-72 h-72 rounded-full bg-gradient-to-br ${form.auraColor} blur-2xl aura-outer-spin`}
+          style={
+            {
+              '--aura-spin-dur': `${24 / Math.max(0.6, intensity)}s`,
+              '--aura-scale': `${1.15 * intensity}`,
+            } as React.CSSProperties
+          }
+          aria-hidden
+        />
+      )}
+      {auraOff && (
+        <div
+          className={`absolute w-72 h-72 rounded-full bg-gradient-to-br ${form.auraColor} blur-2xl opacity-80`}
+          aria-hidden
+        />
+      )}
 
-      {/* Inner pulsing aura */}
-      <motion.div
-        className="absolute w-56 h-56 rounded-full"
-        style={{
-          background: `radial-gradient(circle, ${form.auraGlow}66 0%, transparent 70%)`,
-          boxShadow: `0 0 ${60 + tier * 20}px ${20 + tier * 10}px ${form.auraGlow}33`,
-        }}
-        animate={{
-          scale: [0.95, 1.08 * intensity, 0.95],
-          opacity: [0.7, 1, 0.7],
-        }}
-        transition={{ duration: pulseSpeed, repeat: Infinity, ease: 'easeInOut' }}
-      />
+      {/* Inner pulsing aura — CSS keyframe (GPU). */}
+      {!auraOff && (
+        <div
+          className="absolute w-56 h-56 rounded-full aura-inner-pulse"
+          style={
+            {
+              background: `radial-gradient(circle, ${form.auraGlow}66 0%, transparent 70%)`,
+              boxShadow: `0 0 ${60 + tier * 20}px ${20 + tier * 10}px ${form.auraGlow}33`,
+              '--aura-pulse-dur': `${pulseSpeed}s`,
+              '--aura-pulse-scale': `${1.08 * intensity}`,
+            } as React.CSSProperties
+          }
+          aria-hidden
+        />
+      )}
+      {auraOff && (
+        <div
+          className="absolute w-56 h-56 rounded-full"
+          style={{
+            background: `radial-gradient(circle, ${form.auraGlow}66 0%, transparent 70%)`,
+            boxShadow: `0 0 ${60 + tier * 20}px ${20 + tier * 10}px ${form.auraGlow}33`,
+          }}
+          aria-hidden
+        />
+      )}
 
-      {/* Sparks (combo tier 2+) */}
-      {tier >= 2 &&
+      {/* Sparks (combo tier 2+) — CSS keyframes ao invés de Framer. */}
+      {!auraOff && tier >= 2 &&
         sparks.map((spark, i) => (
-          <motion.div
+          <div
             key={i}
-            className="absolute w-1.5 h-1.5 rounded-full pointer-events-none"
-            style={{
-              background: form.particleColor,
-              boxShadow: `0 0 8px ${form.particleColor}`,
-            }}
-            animate={{
-              x: [Math.cos(spark.angle) * 60, Math.cos(spark.angle) * 130],
-              y: [Math.sin(spark.angle) * 60, Math.sin(spark.angle) * 130],
-              opacity: [0, 1, 0],
-              scale: [0.5, 1.4, 0.5],
-            }}
-            transition={{
-              duration: 1.2,
-              repeat: Infinity,
-              delay: spark.delay,
-              ease: 'easeOut',
-            }}
+            className="absolute w-1.5 h-1.5 rounded-full pointer-events-none aura-spark"
+            style={
+              {
+                background: form.particleColor,
+                boxShadow: `0 0 8px ${form.particleColor}`,
+                '--ang': `${spark.angle}rad`,
+                '--delay': `${spark.delay}s`,
+              } as React.CSSProperties
+            }
+            aria-hidden
           />
         ))}
 
-      {/* Frenzy ring (tier 3+) */}
-      {tier >= 3 && (
-        <motion.div
-          className="absolute w-80 h-80 rounded-full border-2 pointer-events-none"
+      {/* Frenzy ring (tier 3+) — CSS keyframe. */}
+      {!auraOff && tier >= 3 && (
+        <div
+          className="absolute w-80 h-80 rounded-full border-2 pointer-events-none aura-frenzy-spin"
           style={{
             borderColor: form.auraGlow,
             boxShadow: `0 0 30px ${form.auraGlow}`,
           }}
-          animate={{ rotate: 360, scale: [1, 1.1, 1] }}
-          transition={{
-            rotate: { duration: 4, repeat: Infinity, ease: 'linear' },
-            scale: { duration: 0.8, repeat: Infinity, ease: 'easeInOut' },
-          }}
+          aria-hidden
         />
       )}
 
@@ -264,13 +277,15 @@ export default function AuraCharacter() {
             boxShadow: `inset 0 0 30px ${form.auraGlow}aa, 0 0 ${40 + tier * 15}px ${form.auraGlow}66`,
           }}
         >
-          <motion.div
-            className="text-white/95 font-black text-7xl drop-shadow-[0_0_12px_rgba(255,255,255,0.6)]"
-            animate={{ rotate: [0, 4, -4, 0] }}
-            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-          >
-            気
-          </motion.div>
+          {auraOff ? (
+            <div className="text-white/95 font-black text-7xl drop-shadow-[0_0_12px_rgba(255,255,255,0.6)]">
+              気
+            </div>
+          ) : (
+            <div className="text-white/95 font-black text-7xl drop-shadow-[0_0_12px_rgba(255,255,255,0.6)] aura-kanji-wobble">
+              気
+            </div>
+          )}
           <div
             className="absolute top-2 left-2 w-16 h-16 rounded-full bg-white/30 blur-2xl"
             aria-hidden

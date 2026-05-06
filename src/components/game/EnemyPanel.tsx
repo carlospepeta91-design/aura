@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
 import { formatNumber } from '@/lib/formatters';
@@ -9,6 +8,7 @@ import GameCard from '@/components/ui/GameCard';
 import { BOSS_INTERVAL } from '@/data/enemies';
 import { BOSS_TIMER_MS } from '@/store/gameStore';
 import { estimatePlayerDps, estimateBossPreparedness } from '@/lib/gameMath';
+import { useRenderCounter } from '@/hooks/useRenderCounter';
 import type { EnemyStatusKind } from '@/types/game';
 
 const STATUS_UI: Record<
@@ -32,6 +32,7 @@ const STATUS_UI: Record<
 };
 
 export default function EnemyPanel() {
+  useRenderCounter('EnemyPanel');
   const enemy = useGameStore((s) => s.currentEnemy);
   const enemiesDefeated = useGameStore((s) => s.enemiesDefeated);
   const bossTimerStartedAt = useGameStore((s) => s.bossTimerStartedAt);
@@ -57,14 +58,26 @@ export default function EnemyPanel() {
   const tillBoss = (BOSS_INTERVAL - (enemiesDefeated % BOSS_INTERVAL)) % BOSS_INTERVAL;
   const timerMs = enemy.timerMs ?? BOSS_TIMER_MS;
 
-  // Timer ticking 4x/s para boss timer e duração visual dos status.
+  // Timer 1Hz: só re-renderiza quando o segundo exibido muda.
+  // A animação visual da barra é feita por CSS transition (1s linear).
   const [now, setNow] = useState<number>(() => Date.now());
   useEffect(() => {
     const needsTimer = (isBoss && bossTimerStartedAt != null) || activeEnemyStatuses.length > 0;
     if (!needsTimer) return;
     setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
+    let raf = 0;
+    let lastSec = Math.floor(Date.now() / 1000);
+    const tick = () => {
+      const t = Date.now();
+      const sec = Math.floor(t / 1000);
+      if (sec !== lastSec) {
+        lastSec = sec;
+        setNow(t);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [isBoss, bossTimerStartedAt, activeEnemyStatuses.length]);
 
   const remainingMs =
@@ -126,10 +139,8 @@ export default function EnemyPanel() {
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             {badgeLabel && (
-              <motion.span
-                animate={{ scale: [1, 1.08, 1], opacity: [0.85, 1, 0.85] }}
-                transition={{ duration: 1.4, repeat: Infinity }}
-                className="text-[9px] uppercase tracking-[0.25em] font-black px-2 py-0.5 rounded-md border"
+              <span
+                className="enemy-badge-pulse text-[9px] uppercase tracking-[0.25em] font-black px-2 py-0.5 rounded-md border"
                 style={{
                   color: accent,
                   borderColor: `${accent}66`,
@@ -138,7 +149,7 @@ export default function EnemyPanel() {
                 }}
               >
                 {badgeLabel}
-              </motion.span>
+              </span>
             )}
             <span className="text-[10px] uppercase tracking-widest text-white/50">
               {isAscension ? 'Desafio' : `Inimigo · Tier ${enemy.tier + 1}`}
@@ -184,11 +195,11 @@ export default function EnemyPanel() {
             </span>
           </div>
           <div className="h-1.5 w-full bg-black/60 rounded-full overflow-hidden border border-white/10">
-            <motion.div
+            <div
               className="h-full"
-              animate={{ width: `${timerPct * 100}%` }}
-              transition={{ duration: 0.25, ease: 'linear' }}
               style={{
+                width: `${timerPct * 100}%`,
+                transition: 'width 1s linear',
                 background: timerCritical
                   ? 'linear-gradient(90deg, #f43f5e, #fb7185)'
                   : isAscension
@@ -224,93 +235,70 @@ export default function EnemyPanel() {
       {statusBadges.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {statusBadges.map((status) => (
-            <motion.span
+            <span
               key={status.kind}
-              animate={{
-                boxShadow: [
-                  `0 0 0px ${status.color}00`,
-                  `0 0 12px ${status.color}55`,
-                  `0 0 0px ${status.color}00`,
-                ],
-              }}
-              transition={{ duration: status.kind === 'burn' ? 1.2 : 1.6, repeat: Infinity }}
-              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border tabular-nums"
+              className="enemy-status-glow inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border tabular-nums"
               style={{
                 color: status.color,
                 borderColor: `${status.color}55`,
                 background: status.background,
+                ['--glow-color' as string]: `${status.color}55`,
+                ['--glow-dur' as string]: status.kind === 'burn' ? '1.2s' : '1.6s',
               }}
               title={`${status.label}: ${formatNumber(status.totalDps)} dano/s. ${status.tooltipRule}`}
             >
               <span aria-hidden>{status.icon}</span>
               <span>{status.label}</span>
               {status.maxStacks > 1 ? ` x${status.stacks}` : ''} · {status.remainingSec}s
-            </motion.span>
+            </span>
           ))}
         </div>
       )}
 
-      {/* Avatar */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={enemy.id}
-          initial={{ scale: 0.6, opacity: 0, rotate: -10 }}
-          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-          exit={{ scale: 0.4, opacity: 0, rotate: 30 }}
-          transition={{ type: 'spring', stiffness: 220, damping: 18 }}
-          className={`relative ${isAscension ? 'h-36' : 'h-28'} flex items-center justify-center mb-3`}
-        >
-          {isBoss && (
-            <motion.div
-              className={`absolute rounded-full ${isAscension ? 'w-32 h-32' : 'w-24 h-24'}`}
-              animate={{
-                scale: [1, isAscension ? 1.35 : 1.25, 1],
-                opacity: [0.4, 0.85, 0.4],
-                rotate: [0, 360],
-              }}
-              transition={{
-                scale: { duration: isAscension ? 1.8 : 1.4, repeat: Infinity },
-                rotate: { duration: isAscension ? 6 : 8, repeat: Infinity, ease: 'linear' },
-              }}
-              style={{
-                background: `conic-gradient(from 0deg, ${accent}, transparent 70%)`,
-                filter: 'blur(8px)',
-              }}
-            />
-          )}
-          {isAscension && (
-            <motion.div
-              className="absolute inset-0 pointer-events-none"
-              animate={{ opacity: [0.25, 0.55, 0.25] }}
-              transition={{ duration: 2, repeat: Infinity }}
-              style={{
-                background: `radial-gradient(circle at center, ${accent}55 0%, transparent 70%)`,
-              }}
-            />
-          )}
-          <motion.div
-            animate={isBoss ? { y: [0, -6, 0] } : { y: 0 }}
-            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
-            className={`${
-              isAscension
-                ? 'w-32 h-32 text-6xl'
-                : isBoss
-                  ? 'w-24 h-24 text-5xl'
-                  : 'w-20 h-20 text-4xl'
-            } rounded-full flex items-center justify-center relative z-10`}
+      {/* Avatar — spawn via CSS keyframe (key força remount). */}
+      <div
+        key={enemy.id}
+        className={`enemy-spawn relative ${isAscension ? 'h-36' : 'h-28'} flex items-center justify-center mb-3`}
+      >
+        {isBoss && (
+          <div
+            className={`enemy-boss-aura absolute rounded-full ${isAscension ? 'w-32 h-32' : 'w-24 h-24'}`}
             style={{
-              background: isAscension
-                ? `radial-gradient(circle, #155e75, #0f172a)`
-                : isBoss
-                  ? `radial-gradient(circle, #b45309, #1c1917)`
-                  : `radial-gradient(circle, #be123c, #1e1b4b)`,
-              boxShadow: `0 0 30px ${accent}aa, inset 0 0 16px ${accent}55`,
+              background: `conic-gradient(from 0deg, ${accent}, transparent 70%)`,
+              filter: 'blur(8px)',
+              ['--boss-aura-dur' as string]: isAscension ? '1.8s' : '1.4s',
+              ['--boss-aura-scale' as string]: isAscension ? '1.35' : '1.25',
             }}
-          >
-            {avatarIcon}
-          </motion.div>
-        </motion.div>
-      </AnimatePresence>
+          />
+        )}
+        {isAscension && (
+          <div
+            className="enemy-ascension-glow absolute inset-0 pointer-events-none"
+            style={{
+              background: `radial-gradient(circle at center, ${accent}55 0%, transparent 70%)`,
+            }}
+          />
+        )}
+        <div
+          className={`${isBoss ? 'enemy-boss-bob ' : ''}${
+            isAscension
+              ? 'w-32 h-32 text-6xl'
+              : isBoss
+                ? 'w-24 h-24 text-5xl'
+                : 'w-20 h-20 text-4xl'
+          } rounded-full flex items-center justify-center relative z-10`}
+          style={{
+            background: isAscension
+              ? `radial-gradient(circle, #155e75, #0f172a)`
+              : isBoss
+                ? `radial-gradient(circle, #b45309, #1c1917)`
+                : `radial-gradient(circle, #be123c, #1e1b4b)`,
+            boxShadow: `0 0 30px ${accent}aa, inset 0 0 16px ${accent}55`,
+          }}
+        >
+          {avatarIcon}
+        </div>
+      </div>
 
       {/* HP bar */}
       <div className="space-y-1">
@@ -330,12 +318,11 @@ export default function EnemyPanel() {
                 : 'rgba(255,255,255,0.1)',
           }}
         >
-          <motion.div
+          <div
             className="h-full"
-            initial={false}
-            animate={{ width: `${hpPct}%` }}
-            transition={{ duration: 0.25, ease: 'easeOut' }}
             style={{
+              width: `${hpPct}%`,
+              transition: 'width 250ms ease-out',
               background: isAscension
                 ? `linear-gradient(90deg, #0891b2, #22d3ee, #67e8f9)`
                 : isBoss

@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
 import { formatNumber } from '@/lib/formatters';
 import { prestigeBonusPercents } from '@/lib/gameMath';
+import { useRenderCounter } from '@/hooks/useRenderCounter';
 
 // ============================================================
 // GameHud — barra superior compacta com os principais stats.
@@ -14,6 +15,7 @@ import { prestigeBonusPercents } from '@/lib/gameMath';
 // ============================================================
 
 function GameHudInner() {
+  useRenderCounter('GameHud');
   const {
     ki,
     kiPerClick,

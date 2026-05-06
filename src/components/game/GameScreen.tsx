@@ -1,8 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence, useAnimation } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useGameStore } from '@/store/gameStore';
+import {
+  setShakeTarget,
+  triggerScreenShake,
+  stopScreenShake,
+} from '@/lib/perfRuntime';
+import { useRenderCounter } from '@/hooks/useRenderCounter';
 import GameHud from './GameHud';
 import UpgradePanel from './UpgradePanel';
 import TransformationModal from './TransformationModal';
@@ -19,6 +25,7 @@ import ProgressionTabs from './ProgressionTabs';
 import SettingsCluster from './SettingsCluster';
 
 export default function GameScreen() {
+  useRenderCounter('GameScreen');
   const tick = useGameStore((s) => s.tick);
   const loadGame = useGameStore((s) => s.loadGame);
   const shakeNonce = useGameStore((s) => s.shakeNonce);
@@ -26,6 +33,7 @@ export default function GameScreen() {
   const bossBannerAt = useGameStore((s) => s.bossBannerAt);
   const bossEscapedAt = useGameStore((s) => s.bossEscapedAt);
   const ascensionBossEscapedAt = useGameStore((s) => s.ascensionBossEscapedAt);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   // Auto Click (Phase 2.3.4) — lê estado mais recente direto da store no tick
   // para evitar reanexar o setInterval quando ki/combo mudam.
@@ -40,7 +48,14 @@ export default function GameScreen() {
   const lastEscapedRef = useRef(0);
   const lastAscensionEscapedRef = useRef(0);
 
-  const shakeControls = useAnimation();
+  // Anexa o root ao driver imperativo de shake (perfRuntime).
+  useEffect(() => {
+    setShakeTarget(rootRef.current);
+    return () => {
+      setShakeTarget(null);
+      stopScreenShake();
+    };
+  }, []);
 
   useEffect(() => {
     loadGame();
@@ -85,18 +100,11 @@ export default function GameScreen() {
     return () => clearInterval(id);
   }, [autoClickEnabled, autoClickRate, loaded]);
 
-  // Screen shake (bound to nonce)
+  // Screen shake imperativo via perfRuntime (RAF, sem React state).
   useEffect(() => {
     if (shakeNonce === 0) return;
-    const i = shakeIntensity;
-    const dx = 6 * i;
-    const dy = 4 * i;
-    shakeControls.start({
-      x: [0, -dx, dx, -dx * 0.6, dx * 0.6, 0],
-      y: [0, dy, -dy, dy * 0.5, 0],
-      transition: { duration: 0.35, ease: 'easeOut' },
-    });
-  }, [shakeNonce, shakeIntensity, shakeControls]);
+    triggerScreenShake(shakeIntensity);
+  }, [shakeNonce, shakeIntensity]);
 
   // Boss banner
   useEffect(() => {
@@ -129,9 +137,10 @@ export default function GameScreen() {
   }, [ascensionBossEscapedAt]);
 
   return (
-    <motion.div
-      animate={shakeControls}
+    <div
+      ref={rootRef}
       className="relative min-h-screen overflow-hidden"
+      style={{ willChange: 'transform' }}
     >
       <BackgroundFX />
 
@@ -295,7 +304,7 @@ export default function GameScreen() {
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }
 

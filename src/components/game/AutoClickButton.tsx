@@ -8,7 +8,6 @@
 //   - desbloqueado: toggle ON/OFF + taxa
 // ============================================================
 
-import { motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
 
@@ -51,20 +50,12 @@ export default function AutoClickButton() {
   }
 
   return (
-    <motion.button
+    <button
       type="button"
       onClick={toggle}
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.97 }}
-      animate={
-        enabled
-          ? { boxShadow: [`0 0 0 ${ACCENT}00`, `0 0 22px ${ACCENT}cc`, `0 0 0 ${ACCENT}00`] }
-          : undefined
-      }
-      transition={enabled ? { duration: 1.6, repeat: Infinity } : undefined}
       aria-pressed={enabled}
       aria-label={`Auto Click ${enabled ? 'ligado' : 'desligado'}, ${rate} cliques por segundo`}
-      className="rounded-xl border px-3 py-2 flex items-center gap-2 select-none focus:outline-none focus:ring-2 focus:ring-white/40 transition"
+      className={`rounded-xl border px-3 py-2 flex items-center gap-2 select-none focus:outline-none focus:ring-2 focus:ring-white/40 transition-transform duration-150 hover:scale-[1.02] active:scale-95 ${enabled ? 'autoclick-glow' : ''}`}
       style={{
         borderColor: enabled ? ACCENT : '#475569',
         background: enabled
@@ -98,6 +89,6 @@ export default function AutoClickButton() {
       >
         {enabled ? 'ON' : 'OFF'}
       </span>
-    </motion.button>
+    </button>
   );
 }

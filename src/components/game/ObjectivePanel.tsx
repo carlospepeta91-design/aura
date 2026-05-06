@@ -1,6 +1,5 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '@/store/gameStore';
 import { formatNumber } from '@/lib/formatters';
@@ -82,13 +81,12 @@ export default function ObjectivePanel() {
         <div className="text-[10px] uppercase tracking-widest text-fuchsia-300 font-bold mb-1">
           ✦ Ruptura da Aura disponível
         </div>
-        <motion.p
-          animate={{ opacity: [0.8, 1, 0.8] }}
-          transition={{ duration: 2.4, repeat: Infinity }}
-          className="text-base font-extrabold text-fuchsia-200 leading-tight"
+        <p
+          className="aura-pulse-opacity text-base font-extrabold text-fuchsia-200 leading-tight"
+          style={{ ['--pulse-min' as string]: '0.8', ['--pulse-dur' as string]: '2.4s' }}
         >
           Reinicie sua jornada para nascer mais forte.
-        </motion.p>
+        </p>
         <p className="text-[11px] text-white/65 mt-1 leading-snug">
           Use o painel <span className="text-fuchsia-300 font-semibold">Ruptura da Aura</span>{' '}
           para iniciar.
@@ -465,14 +463,12 @@ function ChallengeReadyBlock({
 }) {
   return (
     <div className="mt-1">
-      <motion.p
-        animate={{ opacity: [0.7, 1, 0.7] }}
-        transition={{ duration: 2, repeat: Infinity }}
-        className="text-sm font-bold mb-1"
-        style={{ color: accent }}
+      <p
+        className="aura-pulse-opacity text-sm font-bold mb-1"
+        style={{ color: accent, ['--pulse-min' as string]: '0.7', ['--pulse-dur' as string]: '2s' }}
       >
         Você está pronto para desafiar o {bossName}.
-      </motion.p>
+      </p>
       <p className="text-[11px] text-white/60 mb-2 leading-snug">
         O desafio dura 60 segundos. Se ele resistir, ele escapa e você pode
         tentar de novo. Você não perde Essência ao tentar.

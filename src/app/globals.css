@@ -121,3 +121,240 @@ html[data-aura-fx='off'] .stars-bg-2 {
     animation: none;
   }
 }
+
+/* ================================================================
+ * Fase 2.5 — Animações de aura/UI via CSS keyframes (GPU).
+ * Substitui motion.div infinitas (custo permanente no JS thread)
+ * por CSS animations (GPU compositor). Fundamental para FPS de
+ * idle, que estava em ~29 FPS só rodando Framer.
+ * ================================================================ */
+
+@keyframes aura-outer-spin {
+  0%   { transform: rotate(0deg)   scale(1); }
+  50%  { transform: rotate(180deg) scale(var(--aura-scale, 1.15)); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+.aura-outer-spin {
+  animation: aura-outer-spin var(--aura-spin-dur, 24s) linear infinite;
+  will-change: transform;
+}
+
+@keyframes aura-inner-pulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.7; }
+  50%      { transform: scale(var(--aura-pulse-scale, 1.08)); opacity: 1; }
+}
+.aura-inner-pulse {
+  animation: aura-inner-pulse var(--aura-pulse-dur, 1.6s) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes aura-kanji-wobble {
+  0%, 100% { transform: rotate(0deg); }
+  25%      { transform: rotate(4deg); }
+  75%      { transform: rotate(-4deg); }
+}
+.aura-kanji-wobble {
+  animation: aura-kanji-wobble 3s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes aura-frenzy-spin {
+  0%   { transform: rotate(0deg)   scale(1); }
+  50%  { transform: rotate(180deg) scale(1.1); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+.aura-frenzy-spin {
+  animation: aura-frenzy-spin 4s linear infinite;
+  will-change: transform;
+}
+
+/* Sparks (8 ao redor) — usa CSS custom property --i para offset. */
+@keyframes aura-spark {
+  0%   { transform: translate(calc(cos(var(--ang)) * 60px), calc(sin(var(--ang)) * 60px)) scale(0.5); opacity: 0; }
+  50%  { opacity: 1; transform: translate(calc(cos(var(--ang)) * 95px), calc(sin(var(--ang)) * 95px)) scale(1.4); }
+  100% { transform: translate(calc(cos(var(--ang)) * 130px), calc(sin(var(--ang)) * 130px)) scale(0.5); opacity: 0; }
+}
+.aura-spark {
+  animation: aura-spark 1.2s ease-out infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+/* Floating damage / Ki text — sobe + fade + escala. */
+@keyframes aura-float-text {
+  0%   { transform: translateY(0)    scale(0.8); opacity: 1; }
+  100% { transform: translateY(-80px) scale(1.2); opacity: 0; }
+}
+@keyframes aura-float-text-crit {
+  0%   { transform: translateY(0)     scale(0.6) rotate(-3deg); opacity: 1; }
+  20%  { transform: rotate(3deg); }
+  60%  { transform: rotate(-1deg); }
+  100% { transform: translateY(-110px) scale(1.4) rotate(0deg); opacity: 0; }
+}
+.aura-float-text {
+  animation: aura-float-text 1.2s ease-out forwards;
+  will-change: transform, opacity;
+}
+.aura-float-text-crit {
+  animation: aura-float-text-crit 1.2s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+/* Em qualidade reduced/off, encurta animações pesadas. */
+html[data-aura-fx='reduced'] .aura-outer-spin,
+html[data-aura-fx='reduced'] .aura-inner-pulse,
+html[data-aura-fx='reduced'] .aura-kanji-wobble,
+html[data-aura-fx='reduced'] .aura-frenzy-spin,
+html[data-aura-fx='reduced'] .aura-spark {
+  animation-duration: 6s;
+}
+html[data-aura-fx='off'] .aura-outer-spin,
+html[data-aura-fx='off'] .aura-inner-pulse,
+html[data-aura-fx='off'] .aura-kanji-wobble,
+html[data-aura-fx='off'] .aura-frenzy-spin,
+html[data-aura-fx='off'] .aura-spark {
+  animation: none;
+}
+
+/* ----------------------------------------------------------------
+ * EnemyPanel — animações via CSS (sem framer-motion).
+ * ---------------------------------------------------------------- */
+
+@keyframes enemy-badge-pulse {
+  0%, 100% { transform: scale(1);    opacity: 0.85; }
+  50%      { transform: scale(1.08); opacity: 1; }
+}
+.enemy-badge-pulse {
+  animation: enemy-badge-pulse 1.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes enemy-status-glow {
+  0%, 100% { box-shadow: 0 0 0px var(--glow-color, transparent); }
+  50%      { box-shadow: 0 0 12px var(--glow-color, transparent); }
+}
+.enemy-status-glow {
+  animation: enemy-status-glow var(--glow-dur, 1.6s) ease-in-out infinite;
+  will-change: box-shadow;
+}
+
+@keyframes enemy-boss-aura {
+  0%   { transform: rotate(0deg)   scale(1);   opacity: 0.4; }
+  50%  { transform: rotate(180deg) scale(var(--boss-aura-scale, 1.25)); opacity: 0.85; }
+  100% { transform: rotate(360deg) scale(1);   opacity: 0.4; }
+}
+.enemy-boss-aura {
+  animation: enemy-boss-aura var(--boss-aura-dur, 1.4s) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes enemy-ascension-glow {
+  0%, 100% { opacity: 0.25; }
+  50%      { opacity: 0.55; }
+}
+.enemy-ascension-glow {
+  animation: enemy-ascension-glow 2s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes enemy-boss-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+.enemy-boss-bob {
+  animation: enemy-boss-bob 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes enemy-spawn {
+  0%   { transform: scale(0.6) rotate(-10deg); opacity: 0; }
+  60%  { transform: scale(1.05) rotate(2deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg);     opacity: 1; }
+}
+.enemy-spawn {
+  animation: enemy-spawn 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  will-change: transform, opacity;
+}
+
+html[data-aura-fx='reduced'] .enemy-boss-aura,
+html[data-aura-fx='reduced'] .enemy-ascension-glow,
+html[data-aura-fx='reduced'] .enemy-boss-bob,
+html[data-aura-fx='reduced'] .enemy-status-glow,
+html[data-aura-fx='reduced'] .enemy-badge-pulse {
+  animation-duration: 4s;
+}
+html[data-aura-fx='off'] .enemy-boss-aura,
+html[data-aura-fx='off'] .enemy-ascension-glow,
+html[data-aura-fx='off'] .enemy-boss-bob,
+html[data-aura-fx='off'] .enemy-status-glow,
+html[data-aura-fx='off'] .enemy-badge-pulse {
+  animation: none;
+}
+
+/* Genérico — pulso de opacidade (substitui motion.p animate opacity). */
+@keyframes aura-pulse-opacity {
+  0%, 100% { opacity: var(--pulse-min, 0.7); }
+  50%      { opacity: var(--pulse-max, 1); }
+}
+.aura-pulse-opacity {
+  animation: aura-pulse-opacity var(--pulse-dur, 2s) ease-in-out infinite;
+  will-change: opacity;
+}
+html[data-aura-fx='off'] .aura-pulse-opacity {
+  animation: none;
+  opacity: var(--pulse-max, 1);
+}
+
+/* Técnica — flash de uso (boxShadow ring). */
+@keyframes tech-just-used {
+  0%   { box-shadow: 0 0 0px rgba(34,211,238,0); }
+  50%  { box-shadow: 0 0 22px rgba(34,211,238,0.8); }
+  100% { box-shadow: 0 0 0px rgba(34,211,238,0); }
+}
+.tech-just-used {
+  animation: tech-just-used 0.55s ease-out;
+}
+
+/* Técnica — ripple no momento do uso. */
+@keyframes tech-ripple {
+  0%   { transform: scale(0.4); opacity: 0.8; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.tech-ripple {
+  animation: tech-ripple 0.45s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes tech-shake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-4px); }
+  40%      { transform: translateX(4px); }
+  60%      { transform: translateX(-2px); }
+  80%      { transform: translateX(2px); }
+}
+.tech-shake {
+  animation: tech-shake 0.3s ease-in-out;
+}
+
+/* Variant accent-aware via custom property. */
+@keyframes tech-just-used-accent {
+  0%   { box-shadow: 0 0 0px var(--accent-color, transparent); }
+  50%  { box-shadow: 0 0 22px var(--accent-color, transparent); }
+  100% { box-shadow: 0 0 0px var(--accent-color, transparent); }
+}
+.tech-just-used-accent {
+  animation: tech-just-used-accent 0.55s ease-out;
+}
+
+/* Auto-click toggle ON pulse. */
+@keyframes autoclick-glow {
+  0%, 100% { box-shadow: 0 0 0 #a78bfa00; }
+  50%      { box-shadow: 0 0 22px #a78bfacc; }
+}
+.autoclick-glow {
+  animation: autoclick-glow 1.6s ease-in-out infinite;
+  will-change: box-shadow;
+}
+html[data-aura-fx='off'] .autoclick-glow {
+  animation: none;
+}
