@@ -9,6 +9,27 @@ import GameCard from '@/components/ui/GameCard';
 import { BOSS_INTERVAL } from '@/data/enemies';
 import { BOSS_TIMER_MS } from '@/store/gameStore';
 import { estimatePlayerDps, estimateBossPreparedness } from '@/lib/gameMath';
+import type { EnemyStatusKind } from '@/types/game';
+
+const STATUS_UI: Record<
+  EnemyStatusKind,
+  { label: string; icon: string; color: string; background: string; tooltipRule: string }
+> = {
+  bleed: {
+    label: 'Sangramento',
+    icon: '🩸',
+    color: '#fb7185',
+    background: 'linear-gradient(135deg, rgba(127,29,29,0.72), rgba(15,23,42,0.72))',
+    tooltipRule: 'Ruptura Carmesim: clique manual aplica dano elemental por segundo durante 5s. Acumula até 3 vezes e reaplicar renova a duração.',
+  },
+  burn: {
+    label: 'Queimação',
+    icon: '🔥',
+    color: '#fb923c',
+    background: 'linear-gradient(135deg, rgba(154,52,18,0.72), rgba(30,27,75,0.62))',
+    tooltipRule: 'Aura Incandescente: 20% ao clicar, causa 1.5x Dano Elemental por segundo durante 5s. Não acumula nem renova enquanto ativa.',
+  },
+};
 
 export default function EnemyPanel() {
   const enemy = useGameStore((s) => s.currentEnemy);
@@ -22,6 +43,7 @@ export default function EnemyPanel() {
       critMultiplier: s.critMultiplier,
     })),
   );
+  const activeEnemyStatuses = useGameStore((s) => s.activeEnemyStatuses);
   const hpPct = Math.max(0, (enemy.hp / enemy.maxHp) * 100);
 
   const isBoss = enemy.isBoss;
@@ -35,13 +57,15 @@ export default function EnemyPanel() {
   const tillBoss = (BOSS_INTERVAL - (enemiesDefeated % BOSS_INTERVAL)) % BOSS_INTERVAL;
   const timerMs = enemy.timerMs ?? BOSS_TIMER_MS;
 
-  // Timer ticking 4x/s só pra UI suave
+  // Timer ticking 4x/s para boss timer e duração visual dos status.
   const [now, setNow] = useState<number>(() => Date.now());
   useEffect(() => {
-    if (!isBoss || bossTimerStartedAt == null) return;
+    const needsTimer = (isBoss && bossTimerStartedAt != null) || activeEnemyStatuses.length > 0;
+    if (!needsTimer) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
-  }, [isBoss, bossTimerStartedAt]);
+  }, [isBoss, bossTimerStartedAt, activeEnemyStatuses.length]);
 
   const remainingMs =
     isBoss && bossTimerStartedAt != null
@@ -68,6 +92,19 @@ export default function EnemyPanel() {
     const dps = estimatePlayerDps(stats);
     return estimateBossPreparedness(enemy.maxHp, timerMs, dps);
   }, [isBoss, enemy.maxHp, timerMs, stats]);
+
+  const statusBadges = activeEnemyStatuses
+    .filter((status) => status.expiresAt > now)
+    .map((status) => {
+      const meta = STATUS_UI[status.kind];
+      const remainingSec = Math.max(1, Math.ceil((status.expiresAt - now) / 1000));
+      return {
+        ...status,
+        ...meta,
+        remainingSec,
+        totalDps: status.damagePerSecond * status.stacks,
+      };
+    });
 
   return (
     <GameCard
@@ -181,6 +218,35 @@ export default function EnemyPanel() {
           >
             {preparedness.short}
           </span>
+        </div>
+      )}
+
+      {statusBadges.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {statusBadges.map((status) => (
+            <motion.span
+              key={status.kind}
+              animate={{
+                boxShadow: [
+                  `0 0 0px ${status.color}00`,
+                  `0 0 12px ${status.color}55`,
+                  `0 0 0px ${status.color}00`,
+                ],
+              }}
+              transition={{ duration: status.kind === 'burn' ? 1.2 : 1.6, repeat: Infinity }}
+              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border tabular-nums"
+              style={{
+                color: status.color,
+                borderColor: `${status.color}55`,
+                background: status.background,
+              }}
+              title={`${status.label}: ${formatNumber(status.totalDps)} dano/s. ${status.tooltipRule}`}
+            >
+              <span aria-hidden>{status.icon}</span>
+              <span>{status.label}</span>
+              {status.maxStacks > 1 ? ` x${status.stacks}` : ''} · {status.remainingSec}s
+            </motion.span>
+          ))}
         </div>
       )}
 

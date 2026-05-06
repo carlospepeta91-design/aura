@@ -40,6 +40,15 @@ export const INITIAL_UPGRADES: Upgrade[] = [
     effect: { type: 'autoDamagePerSecond', value: 2 },
   },
   {
+    id: 'dominio_elemental',
+    name: 'Domínio Elemental',
+    description: '+5 de Dano Elemental para Sangramento, Queimação e efeitos futuros',
+    level: 0,
+    baseCost: 90,
+    costMultiplier: 1.58,
+    effect: { type: 'elementalDamage', value: 5 },
+  },
+  {
     id: 'controle_de_fluxo',
     name: 'Controle de Fluxo',
     description: '+5% chance de crítico e +5% bônus de combo',
