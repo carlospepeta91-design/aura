@@ -33,9 +33,11 @@ export const BOSS_INTERVAL = 10;
 const NORMAL_HP_BASE = 20;
 const PHASE1_END_TIER = 10;   // tiers 0..10  (curva suave)
 const PHASE2_END_TIER = 30;   // tiers 11..30 (moderada)
+const PHASE3_END_TIER = 50;   // tiers 31..50 (pré-prestígio)
 const PHASE1_GROWTH = 1.28;
 const PHASE2_GROWTH = 1.30;
-const PHASE3_GROWTH = 1.30;
+const PHASE3_GROWTH = 1.20;
+const PHASE4_GROWTH = 1.15;
 
 /** HP-base de inimigo normal num determinado tier (sem passivos). */
 export function computeNormalHp(tier: number): number {
@@ -48,7 +50,11 @@ export function computeNormalHp(tier: number): number {
     return Math.floor(at1 * Math.pow(PHASE2_GROWTH, t - PHASE1_END_TIER));
   }
   const at2 = at1 * Math.pow(PHASE2_GROWTH, PHASE2_END_TIER - PHASE1_END_TIER);
-  return Math.floor(at2 * Math.pow(PHASE3_GROWTH, t - PHASE2_END_TIER));
+  if (t <= PHASE3_END_TIER) {
+    return Math.floor(at2 * Math.pow(PHASE3_GROWTH, t - PHASE2_END_TIER));
+  }
+  const at3 = at2 * Math.pow(PHASE3_GROWTH, PHASE3_END_TIER - PHASE2_END_TIER);
+  return Math.floor(at3 * Math.pow(PHASE4_GROWTH, t - PHASE3_END_TIER));
 }
 
 /** Recompensa de Ki base de inimigo normal (também suavizada). */

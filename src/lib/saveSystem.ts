@@ -20,6 +20,7 @@ export interface SaveDataV6 {
   currentFormId: FormId;
   enemiesDefeated: number;
   enemyTier: number;
+  highestEnemyTierReached: number;
   upgrades: Array<{ id: string; level: number }>;
   bossesDefeated: number;
   maxCombo: number;
@@ -257,6 +258,7 @@ function migrateV5ToV6(v5: SaveDataV5Shape): SaveDataV6 {
     currentFormId,
     enemiesDefeated: v5.enemiesDefeated ?? 0,
     enemyTier: v5.enemyTier ?? 0,
+    highestEnemyTierReached: v5.enemyTier ?? 0,
     upgrades: v5.upgrades,
     bossesDefeated: v5.bossesDefeated ?? 0,
     maxCombo: v5.maxCombo ?? 0,
@@ -365,6 +367,10 @@ export function loadFromLocalStorage(): SaveDataV6 | null {
         currentFormId,
         enemiesDefeated: parsed.enemiesDefeated ?? 0,
         enemyTier: parsed.enemyTier ?? 0,
+        highestEnemyTierReached:
+          typeof parsed.highestEnemyTierReached === 'number'
+            ? Math.max(0, Math.floor(parsed.highestEnemyTierReached))
+            : parsed.enemyTier ?? 0,
         upgrades: parsed.upgrades!,
         bossesDefeated: parsed.bossesDefeated ?? 0,
         maxCombo: parsed.maxCombo ?? 0,

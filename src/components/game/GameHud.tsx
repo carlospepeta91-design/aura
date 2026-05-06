@@ -18,6 +18,7 @@ function GameHudInner() {
     ki,
     kiPerClick,
     kiPerSecond,
+    elementalDamage,
     enemiesDefeated,
     currentFormId,
     forms,
@@ -29,6 +30,7 @@ function GameHudInner() {
       ki: s.ki,
       kiPerClick: s.kiPerClick,
       kiPerSecond: s.kiPerSecond,
+      elementalDamage: s.elementalDamage,
       enemiesDefeated: s.enemiesDefeated,
       currentFormId: s.currentFormId,
       forms: s.forms,
@@ -61,6 +63,7 @@ function GameHudInner() {
 
         <Mini label="Ki/clique" value={formatNumber(kiPerClick)} />
         <Mini label="Ki/s" value={formatNumber(kiPerSecond)} />
+        <Mini label="Dano Elem." value={formatNumber(elementalDamage)} accent="text-orange-300" />
         <Mini
           label="Forma"
           value={currentForm?.name ?? '—'}

@@ -1,4 +1,4 @@
-import type { ActiveTechniqueBuff, FormId, Upgrade } from '@/types/game';
+import type { ActiveTechniqueBuff, EnemyStatusKind, FormId, Upgrade } from '@/types/game';
 import { findPassive } from '@/data/passives';
 import {
   PRESTIGE_FORMULA,
@@ -211,6 +211,8 @@ export interface PrestigeProgressInput {
   bossesDefeated: number;
   auraEssence: number;
   highestFormReached: FormId;
+  highestEnemyTierReached?: number;
+  totalPrestiges?: number;
 }
 
 export interface PrestigeRequirementCheck {
@@ -264,6 +266,18 @@ export function isPrestigeUnlocked(state: PrestigeProgressInput): boolean {
   return getPrestigeRequirementChecks(state).every((c) => c.ok);
 }
 
+export function calculatePrestigeMaxFragments(state: PrestigeProgressInput): number {
+  const f = PRESTIGE_FORMULA;
+  const highestTier = Math.max(0, Math.floor(state.highestEnemyTierReached ?? 0));
+  const totalPrestiges = Math.max(0, Math.floor(state.totalPrestiges ?? 0));
+  const dynamicMax =
+    f.baseMaxFragments +
+    Math.floor(highestTier / f.tierMilestoneInterval) * f.fragmentsPerTierMilestone +
+    totalPrestiges * f.fragmentsPerPrestige;
+
+  return Math.min(f.hardMaxPerPrestige, dynamicMax);
+}
+
 /**
  * Calcula quantos Fragmentos de Aura serão concedidos no prestígio.
  * Função pura — não depende do store.
@@ -282,7 +296,7 @@ export function calculatePrestigeReward(state: PrestigeProgressInput): number {
   if (idx >= azulIdx) reward += f.ascendenteAzulBonus;
   if (idx > azulIdx) reward += (idx - azulIdx) * f.formStageBonus;
 
-  return Math.max(f.minFragments, Math.min(f.maxPerPrestige, Math.floor(reward)));
+  return Math.max(f.minFragments, Math.min(calculatePrestigeMaxFragments(state), Math.floor(reward)));
 }
 
 export interface PrestigeMultiplier {
@@ -331,6 +345,8 @@ export interface ForgeModifiers {
   cooldownReduce: number;
   /** Redução de HP inicial dos inimigos (todos os tipos), capada. */
   enemyHpReduce: number;
+  /** Efeitos de status desbloqueados pela Forja. */
+  statusEffects: Record<EnemyStatusKind, boolean>;
 }
 
 export function calcForgeModifiers(
@@ -344,6 +360,10 @@ export function calcForgeModifiers(
     essenceChanceAdd: 0,
     cooldownReduce: 0,
     enemyHpReduce: 0,
+    statusEffects: {
+      bleed: false,
+      burn: false,
+    },
   };
   if (!levels) return out;
   for (const u of AURA_FORGE_UPGRADES) {
@@ -369,6 +389,9 @@ export function calcForgeModifiers(
         break;
       case 'enemyHpReduce':
         out.enemyHpReduce = Math.min(e.cap, out.enemyHpReduce + e.valuePerLevel * lvl);
+        break;
+      case 'unlockStatusEffect':
+        out.statusEffects[e.status] = true;
         break;
       case 'noop':
         break;

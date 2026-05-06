@@ -107,6 +107,30 @@ export const AURA_FORGE_UPGRADES: AuraForgeUpgrade[] = [
     effect: { type: 'enemyHpReduce', valuePerLevel: 0.03, cap: 0.15 },
   },
   {
+    id: 'ruptura_carmesim',
+    name: 'Ruptura Carmesim',
+    description:
+      'Seus golpes abrem fissuras na aura inimiga. Cliques manuais aplicam Sangramento baseado no seu Dano Elemental.',
+    category: 'combate',
+    icon: '🩸',
+    baseCost: 6,
+    costGrowth: 1.0,
+    maxLevel: 1,
+    effect: { type: 'unlockStatusEffect', status: 'bleed' },
+  },
+  {
+    id: 'aura_incandescente',
+    name: 'Aura Incandescente',
+    description:
+      'Sua aura esquenta até virar brasa. Cliques manuais têm chance de aplicar Queimação baseada no seu Dano Elemental.',
+    category: 'combate',
+    icon: '🔥',
+    baseCost: 8,
+    costGrowth: 1.0,
+    maxLevel: 1,
+    effect: { type: 'unlockStatusEffect', status: 'burn' },
+  },
+  {
     id: 'mente_autonoma',
     name: 'Mente Autônoma',
     description:
@@ -157,6 +181,8 @@ export const FORGE_TAGS: Record<string, ForgeTag[]> = {
   afinidade_essencial: ['Farm'],
   dominio_de_tecnicas: ['Técnica'],
   quebra_de_defesa: ['Farm', 'Boss'],
+  ruptura_carmesim: ['Boss', 'Farm'],
+  aura_incandescente: ['Boss', 'Farm'],
   memoria_passiva: ['Experimental'],
   mente_autonoma: ['Run inicial', 'Farm'],
 };

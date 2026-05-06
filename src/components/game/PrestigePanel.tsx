@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import { useGameStore } from '@/store/gameStore';
 import {
+  calculatePrestigeMaxFragments,
   calculatePrestigeReward,
   getPrestigeRequirementChecks,
   isPrestigeUnlocked,
@@ -22,6 +23,7 @@ export default function PrestigePanel() {
   const highestFormReached = useGameStore((s) => s.highestFormReached);
   const auraFragments = useGameStore((s) => s.auraFragments);
   const totalPrestiges = useGameStore((s) => s.totalPrestiges);
+  const highestEnemyTierReached = useGameStore((s) => s.highestEnemyTierReached);
   const cutsceneStage = useGameStore((s) => s.prestigeCutsceneStage);
   const openPrestigeConfirm = useGameStore((s) => s.openPrestigeConfirm);
 
@@ -30,11 +32,14 @@ export default function PrestigePanel() {
     bossesDefeated,
     auraEssence,
     highestFormReached,
+    highestEnemyTierReached,
+    totalPrestiges,
   };
 
   const checks = getPrestigeRequirementChecks(progressInput);
   const unlocked = isPrestigeUnlocked(progressInput);
   const reward = unlocked ? calculatePrestigeReward(progressInput) : 0;
+  const maxFragments = calculatePrestigeMaxFragments(progressInput);
   const { kiPct, damagePct } = prestigeBonusPercents(auraFragments);
   const inCutscene = cutsceneStage !== null;
 
@@ -118,6 +123,9 @@ export default function PrestigePanel() {
             <span className="text-violet-200 font-extrabold">
               ✦ {formatNumber(reward)} Fragmento{reward === 1 ? '' : 's'}
             </span>
+          </p>
+          <p className="text-[10px] text-white/45 leading-snug mt-0.5">
+            Limite atual: ✦ {formatNumber(maxFragments)} · tier máximo {formatNumber(highestEnemyTierReached)}
           </p>
           <p className="text-[10px] text-white/45 leading-snug mt-0.5">
             Após a Ruptura: +{(kiPct + reward * 5)}% Ki / +{(damagePct + reward * 3)}% Dano permanentes.

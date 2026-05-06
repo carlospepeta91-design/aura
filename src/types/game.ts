@@ -57,6 +57,7 @@ export type UpgradeEffect =
   | { type: 'kiPerSecond';          value: number }
   | { type: 'clickDamage';          value: number }
   | { type: 'autoDamagePerSecond';  value: number }
+  | { type: 'elementalDamage';      value: number }
   | { type: 'comboBonusMultiplier'; value: number }
   | { type: 'critChance';           value: number }; // 0..1 added per level
 
@@ -138,6 +139,8 @@ export interface PrestigeHistoryEntry {
   formReached: FormId;
 }
 
+export type EnemyStatusKind = 'bleed' | 'burn';
+
 // ---------------------------------------------------------------
 // Aura Forge — Phase 2.3.3
 // Upgrades permanentes comprados com Fragmentos de Aura.
@@ -156,6 +159,7 @@ export type ForgeEffect =
   | { type: 'essenceChanceAdd'; valuePerLevel: number }
   | { type: 'cooldownReduce';   valuePerLevel: number; cap: number } // 0..1
   | { type: 'enemyHpReduce';    valuePerLevel: number; cap: number }
+  | { type: 'unlockStatusEffect'; status: EnemyStatusKind }
   | { type: 'unlockAutoClick';  rate: number } // mid-game automation unlock (maxLevel 1)
   | { type: 'noop' };
 
@@ -234,6 +238,14 @@ export interface ActiveTechniqueBuff {
   buffs: TechniqueBuffModifiers;
 }
 
+export interface ActiveEnemyStatus {
+  kind: EnemyStatusKind;
+  expiresAt: number;
+  damagePerSecond: number;
+  stacks: number;
+  maxStacks: number;
+}
+
 export interface TechniqueAvailability {
   technique: Technique;
   unlocked: boolean;
@@ -258,6 +270,7 @@ export interface GameState {
   kiPerSecond: number;
   clickDamage: number;
   autoDamagePerSecond: number;
+  elementalDamage: number;
   critChance: number;     // 0..1
   critMultiplier: number;
 
@@ -267,8 +280,10 @@ export interface GameState {
 
   // Enemy
   currentEnemy: Enemy;
+  activeEnemyStatuses: ActiveEnemyStatus[];
   enemiesDefeated: number;
   bossesDefeated: number;
+  highestEnemyTierReached: number;
 
   // Boss timer (Phase 1.2). NÃO persistido — ao recarregar reinicia.
   bossTimerStartedAt: number | null;
@@ -360,7 +375,8 @@ export interface GameState {
 
   // Actions
   clickCharacter: (clickX: number, clickY: number, opts?: { source?: 'manual' | 'auto' }) => void;
-  damageEnemy: (amount: number, opts?: { fromClick?: boolean; isCrit?: boolean; sourceX?: number; sourceY?: number }) => void;
+  damageEnemy: (amount: number, opts?: { fromClick?: boolean; isCrit?: boolean; sourceX?: number; sourceY?: number; ignoreForgeBossMult?: boolean }) => void;
+  applyEnemyStatus: (status: Omit<ActiveEnemyStatus, 'expiresAt'> & { durationMs: number }) => void;
   defeatEnemy: () => void;
   buyUpgrade: (upgradeId: string) => void;
   transform: (formId: FormId) => void;

@@ -1,10 +1,10 @@
 'use client';
 
 import { create } from 'zustand';
-import type { ActiveTechniqueBuff, GameState, FloatingText, FormId, Enemy } from '@/types/game';
+import type { ActiveTechniqueBuff, EnemyStatusKind, GameState, FloatingText, FormId, Enemy } from '@/types/game';
 import { FORMS } from '@/data/forms';
 import { INITIAL_UPGRADES } from '@/data/upgrades';
-import { generateEnemy, generateAscensionBoss } from '@/data/enemies';
+import { BOSS_INTERVAL, generateEnemy, generateAscensionBoss } from '@/data/enemies';
 import { findPassive, getPassivesForForm } from '@/data/passives';
 import {
   getUpgradeCost,
@@ -42,6 +42,14 @@ const BASE_COMBO_RESET_MS = 2000;
 const BASE_CRIT_CHANCE = 0.05;
 const BASE_CRIT_MULTIPLIER = 2;
 const MAX_FLOATING_TEXTS = 24;
+const STATUS_DURATION_MS = 5000;
+const BLEED_MAX_STACKS = 3;
+const BURN_PROC_CHANCE = 0.20;
+const BURN_DPS_MULTIPLIER = 1.5;
+const STATUS_DAMAGE_TEXT: Record<EnemyStatusKind, { label: string; color: string; y: number }> = {
+  bleed: { label: 'Sangramento', color: '#fb7185', y: 195 },
+  burn: { label: 'Queimação', color: '#fb923c', y: 215 },
+};
 
 // --- Boss timer config -----------------------------------------
 // 30s para mini-chefão. ascensionBoss usa Enemy.timerMs.
@@ -51,6 +59,7 @@ const BOSS_BONUS_KI_FACTOR = 0.5;
 // Phase 2.3.1: chance base sobe de 35% para 50%, e a primeira derrota de
 // mini-chefão (no save inteiro) garante a Essência caso vencida no tempo.
 const BOSS_ESSENCE_DROP_CHANCE = 0.5;
+const SECOND_PRESTIGELESS_MINIBOSS_ESSENCE_CHANCE = 0.65;
 const FIRST_MINIBOSS_GUARANTEES_ESSENCE = true;
 
 // ---------------------------------------------------------------
@@ -66,6 +75,7 @@ function deriveStats(
   const baseKiPerSecond = sumUpgradeEffect(state.upgrades, 'kiPerSecond');
   const baseClickDamage = 1 + sumUpgradeEffect(state.upgrades, 'clickDamage');
   const baseAutoDamage = sumUpgradeEffect(state.upgrades, 'autoDamagePerSecond');
+  const elementalDamage = sumUpgradeEffect(state.upgrades, 'elementalDamage');
   const critFromUpgrades = sumUpgradeEffect(state.upgrades, 'critChance');
 
   const passive = calcPassiveModifiers(state.activePassives ?? []);
@@ -81,6 +91,7 @@ function deriveStats(
     kiPerSecond:         calcKiPerSecond(baseKiPerSecond * passive.kiPerSecondMult * technique.kiPerSecondMult, kiMult),
     clickDamage:         calcClickDamage(baseClickDamage * passive.clickDamageMult * technique.clickDamageMult, dmgMult),
     autoDamagePerSecond: calcAutoDamage(baseAutoDamage * passive.autoDamageMult * technique.autoDamageMult, dmgMult),
+    elementalDamage,
     critChance: Math.min(0.95, BASE_CRIT_CHANCE + critFromUpgrades + passive.critChanceAdd + technique.critChanceAdd),
     critMultiplier: BASE_CRIT_MULTIPLIER + passive.critMultiplierAdd + technique.critMultiplierAdd,
   };
@@ -139,6 +150,26 @@ function getCurrentBossTimerMs(enemy: Enemy): number {
   return enemy.timerMs ?? BOSS_TIMER_MS;
 }
 
+function rollAuraEssenceDrop(state: GameState, enemy: Enemy): number {
+  const forge = calcForgeModifiers(state.auraForgeUpgrades);
+  const baseDropChance = Math.min(0.95, BOSS_ESSENCE_DROP_CHANCE + forge.essenceChanceAdd);
+
+  if (state.totalPrestiges > 0) {
+    return Math.random() < baseDropChance ? 1 : 0;
+  }
+
+  const miniBossNumber = Math.max(1, Math.floor(enemy.tier / BOSS_INTERVAL));
+  if (FIRST_MINIBOSS_GUARANTEES_ESSENCE && miniBossNumber === 1) return 1;
+  if (miniBossNumber === 2) {
+    return Math.random() < Math.max(baseDropChance, SECOND_PRESTIGELESS_MINIBOSS_ESSENCE_CHANCE)
+      ? 1
+      : 0;
+  }
+  if (miniBossNumber === 3 && state.auraEssence < 2) return 1;
+
+  return Math.random() < baseDropChance ? 1 : 0;
+}
+
 function getTechniqueKiCost(techniqueId: string, enemyTier: number): number {
   const technique = findTechnique(techniqueId);
   if (!technique) return 0;
@@ -178,6 +209,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   kiPerSecond: 0,
   clickDamage: 1,
   autoDamagePerSecond: 0,
+  elementalDamage: 0,
   critChance: BASE_CRIT_CHANCE,
   critMultiplier: BASE_CRIT_MULTIPLIER,
 
@@ -185,8 +217,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   forms: FORMS,
 
   currentEnemy: generateEnemy(0),
+  activeEnemyStatuses: [],
   enemiesDefeated: 0,
   bossesDefeated: 0,
+  highestEnemyTierReached: 0,
 
   bossTimerStartedAt: null,
   bossEscapedAt: 0,
@@ -311,7 +345,31 @@ export const useGameStore = create<GameState>((set, get) => ({
       );
     }
 
+    const enemyIdBeforeHit = state.currentEnemy.id;
     get().damageEnemy(dmg, { fromClick: !isAuto, isCrit });
+
+    const afterHit = get();
+    if (!isAuto && afterHit.currentEnemy.id === enemyIdBeforeHit) {
+      const forge = calcForgeModifiers(afterHit.auraForgeUpgrades);
+      if (forge.statusEffects.bleed) {
+        get().applyEnemyStatus({
+          kind: 'bleed',
+          durationMs: STATUS_DURATION_MS,
+          damagePerSecond: afterHit.elementalDamage,
+          stacks: 1,
+          maxStacks: BLEED_MAX_STACKS,
+        });
+      }
+      if (forge.statusEffects.burn && Math.random() < BURN_PROC_CHANCE) {
+        get().applyEnemyStatus({
+          kind: 'burn',
+          durationMs: STATUS_DURATION_MS,
+          damagePerSecond: Math.floor(afterHit.elementalDamage * BURN_DPS_MULTIPLIER),
+          stacks: 1,
+          maxStacks: 1,
+        });
+      }
+    }
 
     if (isCrit) {
       get().triggerShake(0.5);
@@ -326,7 +384,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const { currentEnemy, defeatEnemy, auraForgeUpgrades } = get();
     // Forja: dano extra contra mini-bosses e ascensionBoss.
     let scaled = amount;
-    if (currentEnemy.isBoss) {
+    if (currentEnemy.isBoss && !opts?.ignoreForgeBossMult) {
       const forge = calcForgeModifiers(auraForgeUpgrades);
       if (forge.bossDamageMult > 1) {
         scaled = Math.max(1, Math.floor(amount * forge.bossDamageMult));
@@ -352,6 +410,59 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
   },
 
+  applyEnemyStatus: (status) => {
+    const now = Date.now();
+    const expiresAt = now + status.durationMs;
+    const existing = get().activeEnemyStatuses.find(
+      (item) => item.kind === status.kind && item.expiresAt > now,
+    );
+    if (status.kind === 'burn' && existing) return;
+
+    set((s) => {
+      const others = s.activeEnemyStatuses.filter(
+        (item) => item.kind !== status.kind && item.expiresAt > now,
+      );
+
+      if (status.kind === 'bleed') {
+        const stacks = Math.min(status.maxStacks, (existing?.stacks ?? 0) + status.stacks);
+        return {
+          activeEnemyStatuses: [
+            ...others,
+            {
+              kind: status.kind,
+              expiresAt,
+              damagePerSecond: status.damagePerSecond,
+              stacks,
+              maxStacks: status.maxStacks,
+            },
+          ],
+        };
+      }
+
+      return {
+        activeEnemyStatuses: [
+          ...others,
+          {
+            kind: status.kind,
+            expiresAt,
+            damagePerSecond: status.damagePerSecond,
+            stacks: 1,
+            maxStacks: 1,
+          },
+        ],
+      };
+    });
+
+    if (!existing) {
+      get().addFloatingText(
+        status.kind === 'bleed' ? 'Sangramento' : 'Queimação',
+        typeof window !== 'undefined' ? window.innerWidth * 0.18 + 30 : 180,
+        status.kind === 'bleed' ? 185 : 165,
+        { color: status.kind === 'bleed' ? '#fb7185' : '#fb923c', size: 'sm' },
+      );
+    }
+  },
+
   defeatEnemy: () => {
     const state = get();
     const { currentEnemy, ki, totalKiEarned, enemiesDefeated, bossesDefeated } = state;
@@ -370,13 +481,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     // Drop de essência: só miniBoss, dentro do tempo. ascensionBoss não dropa.
     let essenceGained = 0;
     if (currentEnemy.kind === 'miniBoss' && inTime) {
-      const isFirstMiniBoss =
-        FIRST_MINIBOSS_GUARANTEES_ESSENCE && state.bossesDefeated === 0;
-      const forge = calcForgeModifiers(state.auraForgeUpgrades);
-      const dropChance = Math.min(0.95, BOSS_ESSENCE_DROP_CHANCE + forge.essenceChanceAdd);
-      if (isFirstMiniBoss || Math.random() < dropChance) {
-        essenceGained = 1;
-      }
+      essenceGained = rollAuraEssenceDrop(state, currentEnemy);
     }
 
     if (wasAscension) {
@@ -408,6 +513,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         ki: ki + reward,
         totalKiEarned: totalKiEarned + reward,
         bossesDefeated: bossesDefeated + 1,
+        highestEnemyTierReached: Math.max(state.highestEnemyTierReached, restoredEnemyState.currentEnemy.tier),
         forms: unlockedForms,
         ascensionChallengeFormId: null,
         previousEnemyBeforeChallenge: null,
@@ -415,6 +521,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         showTransformationModal: true,
         pendingTransformFormId: formId,
         ascensionDefeatNonce: s.ascensionDefeatNonce + 1,
+        activeEnemyStatuses: [],
         ...restoredEnemyState,
       }));
 
@@ -434,8 +541,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       totalKiEarned: totalKiEarned + reward,
       enemiesDefeated: enemiesDefeated + 1,
       bossesDefeated: bossesDefeated + (wasBoss ? 1 : 0),
+      highestEnemyTierReached: Math.max(s.highestEnemyTierReached, next.currentEnemy.tier),
       auraEssence: state.auraEssence + essenceGained,
       bossBannerAt: wasBoss ? Date.now() : state.bossBannerAt,
+      activeEnemyStatuses: [],
       miniBossDefeatNonce:
         currentEnemy.kind === 'miniBoss' ? s.miniBossDefeatNonce + 1 : s.miniBossDefeatNonce,
       ...next,
@@ -585,6 +694,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       bossTimerStartedAt: Date.now(),
       ascensionChallengeFormId: formId,
       combo: 0, // reset visual de combo no início do desafio
+      activeEnemyStatuses: [],
     });
 
     get().triggerShake(0.6);
@@ -853,6 +963,33 @@ export const useGameStore = create<GameState>((set, get) => ({
       get().damageEnemy(refreshed.autoDamagePerSecond);
     }
 
+    const statusState = get();
+    const activeStatuses = statusState.activeEnemyStatuses.filter((item) => item.expiresAt > now);
+    if (activeStatuses.length !== statusState.activeEnemyStatuses.length) {
+      set({ activeEnemyStatuses: activeStatuses });
+    }
+    const statusDamageEntries = activeStatuses.map((item) => ({
+      ...item,
+      totalDamage: item.damagePerSecond * item.stacks,
+    }));
+    const statusDamage = statusDamageEntries.reduce((sum, item) => sum + item.totalDamage, 0);
+    if (statusDamage > 0) {
+      get().damageEnemy(statusDamage, { ignoreForgeBossMult: true });
+      const current = get();
+      if (current.currentEnemy.id === statusState.currentEnemy.id) {
+        const baseX = typeof window !== 'undefined' ? window.innerWidth * 0.18 + 70 : 220;
+        for (const item of statusDamageEntries) {
+          const meta = STATUS_DAMAGE_TEXT[item.kind];
+          get().addFloatingText(
+            `${meta.label} -${item.totalDamage}`,
+            baseX,
+            meta.y,
+            { color: meta.color, size: 'sm' },
+          );
+        }
+      }
+    }
+
     // ---- Boss timer expiration -------------------------------
     const s2 = get();
     if (
@@ -879,6 +1016,8 @@ export const useGameStore = create<GameState>((set, get) => ({
         }
         set({
           ...restoredEnemyState,
+          highestEnemyTierReached: Math.max(s2.highestEnemyTierReached, restoredEnemyState.currentEnemy.tier),
+          activeEnemyStatuses: [],
           ascensionChallengeFormId: null,
           previousEnemyBeforeChallenge: null,
           ascensionBossEscapedAt: now,
@@ -891,7 +1030,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         );
       } else {
         const next = spawnNextEnemy(s2.currentEnemy.tier, s2.activePassives, s2.auraForgeUpgrades);
-        set({ ...next, bossEscapedAt: now });
+        set({
+          ...next,
+          highestEnemyTierReached: Math.max(s2.highestEnemyTierReached, next.currentEnemy.tier),
+          bossEscapedAt: now,
+          activeEnemyStatuses: [],
+        });
         get().addFloatingText(
           'O mini-chefão escapou…',
           typeof window !== 'undefined' ? window.innerWidth / 2 - 100 : 200,
@@ -952,6 +1096,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       enemyTier: state.previousEnemyBeforeChallenge
         ? state.previousEnemyBeforeChallenge.tier
         : state.currentEnemy.tier,
+      highestEnemyTierReached: state.highestEnemyTierReached,
       upgrades: state.upgrades.map((u) => ({ id: u.id, level: u.level })),
       bossesDefeated: state.bossesDefeated,
       maxCombo: state.maxCombo,
@@ -1017,6 +1162,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       bossesDefeated: saved.bossesDefeated ?? 0,
       maxCombo: saved.maxCombo ?? 0,
       currentEnemy: enemy,
+      activeEnemyStatuses: [],
+      highestEnemyTierReached: Math.max(saved.highestEnemyTierReached, saved.enemyTier),
       bossTimerStartedAt: enemy.isBoss ? Date.now() : null,
       bossEscapedAt: 0,
       ascensionChallengeFormId: null,
@@ -1075,8 +1222,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       currentFormId: 'mortal',
       forms,
       currentEnemy: generateEnemy(0),
+      activeEnemyStatuses: [],
       enemiesDefeated: 0,
       bossesDefeated: 0,
+      highestEnemyTierReached: 0,
       bossTimerStartedAt: null,
       bossEscapedAt: 0,
       activePassives: [],
@@ -1136,6 +1285,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       bossesDefeated: state.bossesDefeated,
       auraEssence: state.auraEssence,
       highestFormReached: state.highestFormReached,
+      highestEnemyTierReached: state.highestEnemyTierReached,
+      totalPrestiges: state.totalPrestiges,
     });
     if (reward <= 0) return; // requisitos não cumpridos
     set({ showPrestigeConfirm: true, pendingPrestigeFragments: reward });
@@ -1192,6 +1343,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       bossesDefeated: state.bossesDefeated,
       auraEssence: state.auraEssence,
       highestFormReached: state.highestFormReached,
+      highestEnemyTierReached: state.highestEnemyTierReached,
+      totalPrestiges: state.totalPrestiges,
     });
     if (reward <= 0) return;
     set({
@@ -1253,8 +1406,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       forms,
       upgrades,
       currentEnemy: initialEnemy,
+      activeEnemyStatuses: [],
       enemiesDefeated: 0,
       bossesDefeated: 0,
+      highestEnemyTierReached: 0,
       bossTimerStartedAt: null,
       bossEscapedAt: 0,
       activePassives: [],

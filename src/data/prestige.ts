@@ -33,8 +33,16 @@ export const PRESTIGE_FORMULA = {
   ascendenteAzulBonus: 2,
   /** Bônus extra por formas posteriores (futuro-proof). */
   formStageBonus: 3,
-  /** Cap absoluto na primeira versão para evitar explosão. */
-  maxPerPrestige: 50,
+  /** Base do teto dinâmico por Ruptura. */
+  baseMaxFragments: 50,
+  /** A cada X tiers máximos alcançados na run, aumenta o teto. */
+  tierMilestoneInterval: 25,
+  /** Fragmentos adicionados ao teto por marco de tier. */
+  fragmentsPerTierMilestone: 10,
+  /** Fragmentos adicionados ao teto por Ruptura já realizada. */
+  fragmentsPerPrestige: 10,
+  /** Limite temporário de segurança para evitar snowball exagerado. */
+  hardMaxPerPrestige: 300,
 } as const;
 
 /** Bônus permanente por fragmento. */

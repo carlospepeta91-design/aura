@@ -60,6 +60,15 @@ function describeEffect(effect: ForgeEffect, level: number): string {
         ? `-${cur}% HP inimigos (cap -${Math.round(effect.cap * 100)}%)`
         : `-${pct}% HP inimigos por nível (cap -${Math.round(effect.cap * 100)}%)`;
     }
+    case 'unlockStatusEffect':
+      if (effect.status === 'bleed') {
+        return level > 0
+          ? 'Sangramento ativo · clique manual aplica Dano Elemental/s por 5s'
+          : 'Desbloqueia Sangramento: clique manual aplica Dano Elemental/s por 5s';
+      }
+      return level > 0
+        ? 'Queimação ativa · 20% ao clicar, 1.5x Dano Elemental/s por 5s'
+        : 'Desbloqueia Queimação: 20% ao clicar, 1.5x Dano Elemental/s por 5s';
     case 'noop':
       return 'Efeito experimental — em desenvolvimento.';
     case 'unlockAutoClick':
@@ -99,6 +108,14 @@ export default function AuraForgePanel() {
     0,
   );
   const mods = calcForgeModifiers(auraForgeUpgrades);
+  const activeForgeSummary = [
+    mods.initialKi > 0 ? <>Ki inicial: <span className="text-amber-300">+{formatNumber(mods.initialKi)}</span></> : null,
+    mods.bossDamageMult > 1 ? <>vs Boss: <span className="text-rose-300">+{Math.round((mods.bossDamageMult - 1) * 100)}%</span></> : null,
+    mods.essenceChanceAdd > 0 ? <>Essência: <span className="text-violet-300">+{Math.round(mods.essenceChanceAdd * 100)}%</span></> : null,
+    mods.cooldownReduce > 0 ? <>CD: <span className="text-cyan-300">-{Math.round(mods.cooldownReduce * 100)}%</span></> : null,
+    mods.statusEffects.bleed ? <span className="text-rose-300">Sangramento</span> : null,
+    mods.statusEffects.burn ? <span className="text-orange-300">Queimação</span> : null,
+  ].filter(Boolean);
 
   // Heurísticas para recomendações.
   const now = Date.now();
@@ -140,10 +157,12 @@ export default function AuraForgePanel() {
         </div>
         {totalLevels > 0 && (
           <div className="text-[10px] text-white/55 mt-0.5 leading-snug">
-            {mods.initialKi > 0 && <>Ki inicial: <span className="text-amber-300">+{formatNumber(mods.initialKi)}</span> · </>}
-            {mods.bossDamageMult > 1 && <>vs Boss: <span className="text-rose-300">+{Math.round((mods.bossDamageMult - 1) * 100)}%</span> · </>}
-            {mods.essenceChanceAdd > 0 && <>Essência: <span className="text-violet-300">+{Math.round(mods.essenceChanceAdd * 100)}%</span> · </>}
-            {mods.cooldownReduce > 0 && <>CD: <span className="text-cyan-300">-{Math.round(mods.cooldownReduce * 100)}%</span></>}
+            {activeForgeSummary.map((item, index) => (
+              <span key={index}>
+                {index > 0 && <span className="text-white/35"> · </span>}
+                {item}
+              </span>
+            ))}
           </div>
         )}
       </div>
