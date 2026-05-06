@@ -133,11 +133,11 @@ export default function AuraCharacter() {
       {/* Combo badge — CSS keyframe spring-like (sem framer). */}
       {combo > 1 && (
         <div
-          key={`combo-${tier}`}
-          className="aura-combo-enter absolute -top-6 left-1/2 z-20 pointer-events-none flex flex-col items-center gap-1"
+          className="absolute -top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1"
         >
           <div
-            className="px-3 py-1 rounded-full bg-black/75 border backdrop-blur-sm flex items-center gap-2"
+            key={`combo-${tier}`}
+            className="aura-combo-enter px-3 py-1 rounded-full bg-black/75 border backdrop-blur-sm flex items-center gap-2"
             style={{
               borderColor: tier >= 3 ? '#fb7185' : tier >= 1 ? '#fbbf24' : 'rgba(251,191,36,0.4)',
               boxShadow: `0 0 ${12 + tier * 6}px ${form.auraGlow}aa`,
@@ -161,7 +161,7 @@ export default function AuraCharacter() {
           {tier >= 1 && (
             <div
               key={`label-${tier}`}
-              className="text-[10px] font-black tracking-[0.3em]"
+              className="aura-combo-enter text-[10px] font-black tracking-[0.3em]"
               style={{
                 color: tier >= 3 ? '#fb7185' : '#fbbf24',
                 textShadow: `0 0 6px currentColor`,

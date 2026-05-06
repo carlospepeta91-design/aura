@@ -322,7 +322,7 @@ export default function EnemyPanel() {
             className="h-full"
             style={{
               width: `${hpPct}%`,
-              transition: 'width 250ms ease-out',
+              transition: 'width 80ms linear',
               background: isAscension
                 ? `linear-gradient(90deg, #0891b2, #22d3ee, #67e8f9)`
                 : isBoss
